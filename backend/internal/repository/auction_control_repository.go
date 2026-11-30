@@ -46,7 +46,16 @@ func (r *AuctionEngineRepository) SetPaused(ctx context.Context, auctionID, user
 	if err != nil {
 		return nil, err
 	}
-	if roomStatus != "IN_PROGRESS" || round != "MAIN" || (bid == nil) != (bidder == nil) ||
+	if round == "UNSOLD" {
+		var running bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM unsold_rounds u JOIN auctions a ON a.id=u.auction_id AND a.current_round_number=u.round_number WHERE a.id=$1 AND u.phase='RUNNING')`, auctionID).Scan(&running); err != nil {
+			return nil, err
+		}
+		if !running {
+			return nil, ErrControlConflict
+		}
+	}
+	if roomStatus != "IN_PROGRESS" || (round != "MAIN" && round != "UNSOLD") || (bid == nil) != (bidder == nil) ||
 		(current == nil && (bid != nil || started != nil || deadline != nil)) ||
 		(current != nil && (started == nil || deadline == nil)) {
 		return nil, ErrControlConflict

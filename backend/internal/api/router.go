@@ -131,6 +131,7 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 			r.Post("/{auctionID}/unsold/open", nominationHandler.OpenRound)
 			r.Post("/{auctionID}/unsold/nominate", nominationHandler.Nominate)
 			r.Post("/{auctionID}/unsold/lock", nominationHandler.LockRound)
+			r.Post("/{auctionID}/unsold/start", nominationHandler.StartMiniAuction)
 			r.Get("/{auctionID}/unsold/rounds/{roundNumber}/state", nominationHandler.RoundState)
 
 			r.Get(

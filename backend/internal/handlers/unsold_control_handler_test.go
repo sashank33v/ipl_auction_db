@@ -15,6 +15,7 @@ func TestUnsoldCommandRejectsInvalidPayload(t *testing.T) {
 		{repository.NominateUnsold, `{"room_player_id":"00000000-0000-0000-0000-000000000001","team_id":"spoof"}`},
 		{repository.OpenUnsold, `{"team_id":"spoof"}`},
 		{repository.LockUnsold, `null`},
+		{repository.StartUnsold, `{"team_id":"spoof"}`},
 		{repository.LockUnsold, `{} {}`},
 	} {
 		// nil service proves malformed commands never reach the write path.

@@ -10,7 +10,7 @@ import (
 )
 
 // AuctionEngineRepository coordinates existing workflows using one auction lock.
-// Only the main pool is automated in this milestone.
+// MAIN and explicitly started UNSOLD rounds share the same timer engine.
 type AuctionEngineRepository struct{ db DBTX }
 
 func NewAuctionEngineRepository(db DBTX) *AuctionEngineRepository {
@@ -18,10 +18,12 @@ func NewAuctionEngineRepository(db DBTX) *AuctionEngineRepository {
 }
 
 // Hold a short result-display interval before revealing another player.
-const engineDue = `a.status='ACTIVE' AND a.round_type='MAIN' AND r.status='IN_PROGRESS' AND (
+const engineDue = `a.status='ACTIVE' AND r.status='IN_PROGRESS' AND (
+ a.round_type='MAIN' OR (a.round_type='UNSOLD' AND EXISTS(SELECT 1 FROM unsold_rounds u WHERE u.auction_id=a.id AND u.round_number=a.current_round_number AND u.phase='RUNNING'))
+ ) AND (
  (a.current_player_id IS NOT NULL AND a.timer_deadline_at <= clock_timestamp()) OR
- (a.current_player_id IS NULL AND a.updated_at + INTERVAL '3 seconds' <= clock_timestamp() AND EXISTS (
- SELECT 1 FROM room_players rp WHERE rp.room_id=a.room_id AND rp.status='AVAILABLE' AND rp.auction_sequence IS NOT NULL
+ (a.current_player_id IS NULL AND a.updated_at + INTERVAL '3 seconds' <= clock_timestamp() AND (
+ a.round_type='UNSOLD' OR EXISTS(SELECT 1 FROM room_players rp WHERE rp.room_id=a.room_id AND rp.status='AVAILABLE' AND rp.auction_sequence IS NOT NULL)
  )))`
 
 func (r *AuctionEngineRepository) DueAuctions(ctx context.Context) ([]string, error) {
@@ -48,11 +50,12 @@ func (r *AuctionEngineRepository) Advance(ctx context.Context, auctionID string)
 	if !ok {
 		return "", errors.New("auction engine requires a transaction")
 	}
-	var roomID, hostID string
+	var roomID, hostID, kind string
+	var round int
 	var current, bid, team *string
-	err := tx.QueryRow(ctx, `SELECT a.room_id,r.host_user_id,a.current_player_id,a.current_bid::text,a.current_bidder_team_id
+	err := tx.QueryRow(ctx, `SELECT a.room_id,r.host_user_id,a.current_player_id,a.current_bid::text,a.current_bidder_team_id,a.round_type,a.current_round_number
  FROM auctions a JOIN rooms r ON r.id=a.room_id
- WHERE a.id=$1 AND `+engineDue+` FOR UPDATE OF a SKIP LOCKED`, auctionID).Scan(&roomID, &hostID, &current, &bid, &team)
+ WHERE a.id=$1 AND `+engineDue+` FOR UPDATE OF a SKIP LOCKED`, auctionID).Scan(&roomID, &hostID, &current, &bid, &team, &kind, &round)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -68,7 +71,14 @@ func (r *AuctionEngineRepository) Advance(ctx context.Context, auctionID string)
 	}
 	if current == nil {
 		var next string
-		err = tx.QueryRow(ctx, `SELECT id FROM room_players WHERE room_id=$1 AND status='AVAILABLE' AND auction_sequence IS NOT NULL ORDER BY auction_sequence,id LIMIT 1`, roomID).Scan(&next)
+		if kind == "UNSOLD" {
+			err = tx.QueryRow(ctx, `SELECT room_player_id FROM unsold_round_queue WHERE auction_id=$1 AND round_number=$2 AND revealed_at IS NULL ORDER BY position LIMIT 1`, auctionID, round).Scan(&next)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return finishMiniAuction(ctx, tx, auctionID, round)
+			}
+		} else {
+			err = tx.QueryRow(ctx, `SELECT id FROM room_players WHERE room_id=$1 AND status='AVAILABLE' AND auction_sequence IS NOT NULL ORDER BY auction_sequence,id LIMIT 1`, roomID).Scan(&next)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", nil
 		}
@@ -84,7 +94,7 @@ func (r *AuctionEngineRepository) Advance(ctx context.Context, auctionID string)
 	if (bid == nil) != (team == nil) {
 		return "", errors.New("inconsistent winning bid state")
 	}
-	payload := map[string]any{"auction_id": auctionID, "room_id": roomID, "room_player_id": *current}
+	payload := map[string]any{"auction_id": auctionID, "room_id": roomID, "room_player_id": *current, "round_number": round, "round_type": kind}
 	if bid != nil {
 		payload["team_id"] = *team
 		payload["purchase_price"] = *bid
@@ -101,11 +111,21 @@ func (r *AuctionEngineRepository) Advance(ctx context.Context, auctionID string)
 		if err != nil {
 			return "", err
 		}
+		if kind == "UNSOLD" {
+			if err = settleMiniQueue(ctx, tx, auctionID, round, *current, "SOLD"); err != nil {
+				return "", err
+			}
+		}
 		return "PLAYER_SOLD", nil
 	}
 	_, err = NewAuctionUnsoldRepository(tx).MarkUnsold(ctx, MarkUnsoldParams{AuctionID: auctionID, EventPayload: raw})
 	if err != nil {
 		return "", err
+	}
+	if kind == "UNSOLD" {
+		if err = settleMiniQueue(ctx, tx, auctionID, round, *current, "UNSOLD"); err != nil {
+			return "", err
+		}
 	}
 	return "PLAYER_UNSOLD", nil
 }
@@ -150,11 +170,11 @@ func (r *AuctionEngineRepository) ResumeRecovered(ctx context.Context, auctionID
 	if status != "RECOVERING" || roomStatus != "IN_PROGRESS" || (round != "MAIN" && round != "UNSOLD") {
 		return ErrRecoveryConflict
 	}
-	// 5C unsold rounds have no active player or bidding timer. Recover the
-	// nomination/locked phase without changing the committed pool.
+	// Inactive phases must have no player or timer. RUNNING may preserve
+	// an active queue entry and accepted bid across restart.
 	if round == "UNSOLD" {
 		var valid bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM unsold_rounds u JOIN auctions a ON a.id=u.auction_id AND a.current_round_number=u.round_number WHERE a.id=$1 AND u.phase IN ('NOMINATING','LOCKED') AND a.current_player_id IS NULL AND a.current_bid IS NULL AND a.current_bidder_team_id IS NULL AND a.timer_started_at IS NULL AND a.timer_deadline_at IS NULL)`, auctionID).Scan(&valid); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM unsold_rounds u JOIN auctions a ON a.id=u.auction_id AND a.current_round_number=u.round_number WHERE a.id=$1 AND ((u.phase IN ('NOMINATING','LOCKED','COMPLETED') AND a.current_player_id IS NULL AND a.current_bid IS NULL AND a.current_bidder_team_id IS NULL AND a.timer_started_at IS NULL AND a.timer_deadline_at IS NULL) OR (u.phase='RUNNING' AND ((a.current_player_id IS NULL AND NOT EXISTS(SELECT 1 FROM unsold_round_queue q WHERE q.auction_id=a.id AND q.round_number=u.round_number AND q.revealed_at IS NOT NULL AND q.outcome IS NULL)) OR EXISTS(SELECT 1 FROM unsold_round_queue q JOIN room_players p ON p.id=q.room_player_id WHERE q.auction_id=a.id AND q.round_number=u.round_number AND q.room_player_id=a.current_player_id AND q.revealed_at IS NOT NULL AND q.outcome IS NULL AND p.status='IN_AUCTION')))))`, auctionID).Scan(&valid); err != nil {
 			return err
 		}
 		if !valid {

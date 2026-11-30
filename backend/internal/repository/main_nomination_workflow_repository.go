@@ -94,7 +94,7 @@ func (r *MainNominationWorkflowRepository) NominatePlayer(
 		return nil, errors.New("auction is not active")
 	}
 
-	if roundType != "MAIN" {
+	if roundType != "MAIN" && roundType != "UNSOLD" {
 		return nil, errors.New(
 			"auction is not accepting main nominations",
 		)
@@ -141,25 +141,38 @@ func (r *MainNominationWorkflowRepository) NominatePlayer(
 		)
 	}
 
-	// Generated main queues are authoritative. Existing unsequenced legacy auctions retain manual nomination.
-	var nextID string
-	err = tx.QueryRow(ctx, `SELECT id FROM room_players WHERE room_id=$1 AND status='AVAILABLE' AND auction_sequence IS NOT NULL ORDER BY auction_sequence,id LIMIT 1`, roomID).Scan(&nextID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("read next queue player: %w", err)
-	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		var generated bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM room_players WHERE room_id=$1 AND auction_sequence IS NOT NULL)`, roomID).Scan(&generated); err != nil {
-			return nil, err
+	expectedStatus := "AVAILABLE"
+	if roundType == "UNSOLD" {
+		expectedStatus = "UNSOLD"
+		var next string
+		err = tx.QueryRow(ctx, `SELECT q.room_player_id FROM unsold_round_queue q JOIN unsold_rounds u USING(auction_id,round_number) WHERE q.auction_id=$1 AND q.round_number=$2 AND u.phase='RUNNING' AND q.revealed_at IS NULL ORDER BY q.position LIMIT 1`, params.AuctionID, roundNumber).Scan(&next)
+		if err != nil {
+			return nil, fmt.Errorf("next unsold queue player: %w", err)
 		}
-		if generated {
-			return nil, errors.New("no available queued players remain")
+		if next != params.PlayerID {
+			return nil, errors.New("only the next unsold queue player can be revealed")
 		}
-	}
-	if err == nil && nextID != params.PlayerID {
-		return nil, errors.New("only the next available queued player can be nominated")
-	}
+	} else {
+		// Generated main queues are authoritative. Existing unsequenced legacy auctions retain manual nomination.
+		var nextID string
+		err = tx.QueryRow(ctx, `SELECT id FROM room_players WHERE room_id=$1 AND status='AVAILABLE' AND auction_sequence IS NOT NULL ORDER BY auction_sequence,id LIMIT 1`, roomID).Scan(&nextID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("read next queue player: %w", err)
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			var generated bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM room_players WHERE room_id=$1 AND auction_sequence IS NOT NULL)`, roomID).Scan(&generated); err != nil {
+				return nil, err
+			}
+			if generated {
+				return nil, errors.New("no available queued players remain")
+			}
+		}
+		if err == nil && nextID != params.PlayerID {
+			return nil, errors.New("only the next available queued player can be nominated")
+		}
 
+	}
 	// 4. Lock and validate the room player.
 	var (
 		masterPlayerID string
@@ -193,7 +206,7 @@ func (r *MainNominationWorkflowRepository) NominatePlayer(
 		return nil, fmt.Errorf("get room player: %w", err)
 	}
 
-	if playerStatus != "AVAILABLE" {
+	if playerStatus != expectedStatus {
 		return nil, errors.New(
 			"only available players can be nominated",
 		)
@@ -206,8 +219,8 @@ func (r *MainNominationWorkflowRepository) NominatePlayer(
 		    updated_at = NOW()
 		WHERE id = $1
 		  AND room_id = $2
-		  AND status = 'AVAILABLE'
-	`, params.PlayerID, roomID)
+		  AND status = $3
+	`, params.PlayerID, roomID, expectedStatus)
 
 	if err != nil {
 		return nil, fmt.Errorf(
@@ -222,6 +235,15 @@ func (r *MainNominationWorkflowRepository) NominatePlayer(
 		)
 	}
 
+	if roundType == "UNSOLD" {
+		tag, err = tx.Exec(ctx, `UPDATE unsold_round_queue SET revealed_at=clock_timestamp() WHERE auction_id=$1 AND round_number=$2 AND room_player_id=$3 AND revealed_at IS NULL`, params.AuctionID, roundNumber, params.PlayerID)
+		if err != nil {
+			return nil, err
+		}
+		if tag.RowsAffected() != 1 {
+			return nil, errors.New("unsold queue reveal conflict")
+		}
+	}
 	// 6. Update auction and start the 15-second timer.
 	var deadline time.Time
 	err = tx.QueryRow(ctx, `

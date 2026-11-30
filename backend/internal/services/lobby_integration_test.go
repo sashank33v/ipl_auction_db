@@ -49,7 +49,7 @@ func TestLobbyLifecycleIntegration(t *testing.T) {
 		clean, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if roomID != "" {
-			for _, q := range []string{"DELETE FROM unsold_nominations WHERE room_id=$1", "DELETE FROM unsold_rounds WHERE auction_id IN (SELECT id FROM auctions WHERE room_id=$1)", "DELETE FROM outbox_events WHERE room_id=$1", "DELETE FROM auction_events WHERE room_id=$1", "DELETE FROM bids WHERE room_id=$1", "DELETE FROM squads WHERE room_id=$1", "DELETE FROM auctions WHERE room_id=$1", "DELETE FROM teams WHERE room_id=$1", "DELETE FROM room_players WHERE room_id=$1", "DELETE FROM room_participants WHERE room_id=$1", "DELETE FROM rooms WHERE id=$1"} {
+			for _, q := range []string{"DELETE FROM unsold_round_queue WHERE room_id=$1", "DELETE FROM unsold_nominations WHERE room_id=$1", "DELETE FROM unsold_rounds WHERE auction_id IN (SELECT id FROM auctions WHERE room_id=$1)", "DELETE FROM outbox_events WHERE room_id=$1", "DELETE FROM auction_events WHERE room_id=$1", "DELETE FROM bids WHERE room_id=$1", "DELETE FROM squads WHERE room_id=$1", "DELETE FROM auctions WHERE room_id=$1", "DELETE FROM teams WHERE room_id=$1", "DELETE FROM room_players WHERE room_id=$1", "DELETE FROM room_participants WHERE room_id=$1", "DELETE FROM rooms WHERE id=$1"} {
 				if _, err := pool.Exec(clean, q, roomID); err != nil {
 					t.Errorf("fixture cleanup: %v", err)
 				}
@@ -573,4 +573,99 @@ func TestLobbyLifecycleIntegration(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM auction_events WHERE auction_id=$1 AND event_type IN ('UNSOLD_ROUND_OPENED','UNSOLD_PLAYER_NOMINATED','UNSOLD_NOMINATIONS_LOCKED')),(SELECT count(*) FROM outbox_events WHERE auction_id=$1 AND event_type IN ('UNSOLD_ROUND_OPENED','UNSOLD_PLAYER_NOMINATED','UNSOLD_NOMINATIONS_LOCKED'))`, started.ID).Scan(&nominationEvents, &nominationOutbox); err != nil || nominationEvents != 9 || nominationOutbox != 9 {
 		t.Fatalf("nomination events %d/%d: %v", nominationEvents, nominationOutbox, err)
 	}
+	// 5D: deduplicated durable queue, unrestricted bidding, replay-safe settlement.
+	if _, err := cmd(other, repository.StartUnsold, ""); !errors.Is(err, repository.ErrUnsoldForbidden) {
+		t.Fatalf("non-host start: %v", err)
+	}
+	running, err := cmd(users[0], repository.StartUnsold, "")
+	if err != nil || running.Phase != "RUNNING" || len(running.Queue) != 6 || running.StartedAt == nil {
+		t.Fatalf("mini start: %+v %v", running, err)
+	}
+	if _, err = cmd(users[0], repository.StartUnsold, ""); !errors.Is(err, repository.ErrUnsoldConflict) {
+		t.Fatalf("double start: %v", err)
+	}
+	if _, err = cmd(users[0], repository.OpenUnsold, ""); !errors.Is(err, repository.ErrUnsoldConflict) {
+		t.Fatalf("open while running: %v", err)
+	}
+	// Select a team which did not nominate the first player.
+	var nonNominator string
+	if err = pool.QueryRow(ctx, `SELECT t.id FROM teams t WHERE t.room_id=$1 AND NOT EXISTS(SELECT 1 FROM unsold_nominations n WHERE n.auction_id=$2 AND n.round_number=2 AND n.room_player_id=$3 AND n.team_id=t.id) ORDER BY t.id LIMIT 1`, roomID, started.ID, running.Queue[0].RoomPlayerID).Scan(&nonNominator); err != nil {
+		t.Fatal(err)
+	}
+	for i, entry := range running.Queue {
+		changeTime(`UPDATE auctions SET updated_at=clock_timestamp()-INTERVAL '4 seconds' WHERE id=$1`)
+		advance("PLAYER_NOMINATED")
+		a := read()
+		if a.CurrentPlayerID == nil || *a.CurrentPlayerID != entry.RoomPlayerID {
+			t.Fatalf("wrong mini queue item: %+v", a)
+		}
+		checkWindow(15 * time.Second)
+		if i == 0 {
+			b := repository.AcceptBidParams{AuctionID: started.ID, RoomPlayerID: entry.RoomPlayerID, TeamID: nonNominator, EventPayload: []byte(`{}`)}
+			var balance string
+			if err = pool.QueryRow(ctx, `SELECT gen_random_uuid(),p.base_price::text,t.remaining_purse::text FROM room_players p CROSS JOIN teams t WHERE p.id=$1 AND t.id=$2`, entry.RoomPlayerID, nonNominator).Scan(&b.RequestID, &b.BidAmount, &balance); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = NewBidWorkflowService(tm).AcceptBid(ctx, b); err != nil {
+				t.Fatalf("non-nominator bid rejected: %v", err)
+			}
+			checkWindow(7 * time.Second)
+			if _, err = as.SetPaused(ctx, started.ID, users[0], true); err != nil {
+				t.Fatal(err)
+			}
+			advance("")
+			if _, err = as.SetPaused(ctx, started.ID, users[0], false); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = engine.RecoverOnStartup(ctx); err != nil {
+				t.Fatal(err)
+			}
+			advance("")
+			if err = as.ResumeRecoveredAuction(ctx, started.ID, users[0]); err != nil {
+				t.Fatal(err)
+			}
+			if a = read(); a.CurrentBidderTeamID == nil || *a.CurrentBidderTeamID != nonNominator || a.CurrentBid == nil {
+				t.Fatal("winning bid lost in recovery")
+			}
+			checkWindow(7 * time.Second)
+			changeTime(`UPDATE auctions SET timer_deadline_at=clock_timestamp()-INTERVAL '1 second' WHERE id=$1`)
+			advance("PLAYER_SOLD")
+			advance("")
+			var valid bool
+			if err = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM squads WHERE room_player_id=$1 AND team_id=$2)=1 AND (SELECT remaining_purse=$3::numeric-$4::numeric FROM teams WHERE id=$2)`, entry.RoomPlayerID, nonNominator, balance, b.BidAmount).Scan(&valid); err != nil || !valid {
+				t.Fatalf("mini sale not atomic: %v", err)
+			}
+		} else {
+			changeTime(`UPDATE auctions SET timer_deadline_at=clock_timestamp()-INTERVAL '1 second' WHERE id=$1`)
+			advance("PLAYER_UNSOLD")
+			advance("")
+		}
+	}
+	changeTime(`UPDATE auctions SET updated_at=clock_timestamp()-INTERVAL '4 seconds' WHERE id=$1`)
+	advance("UNSOLD_ROUND_COMPLETED")
+	advance("")
+	finished, err := as.UnsoldState(ctx, started.ID, other, 2)
+	if err != nil || finished.Phase != "COMPLETED" || finished.CompletedAt == nil || len(finished.Queue) != 6 {
+		t.Fatalf("mini finish: %+v %v", finished, err)
+	}
+	for i, entry := range finished.Queue {
+		want := "UNSOLD"
+		if i == 0 {
+			want = "SOLD"
+		}
+		if entry.Outcome == nil || *entry.Outcome != want {
+			t.Fatalf("queue outcome: %+v", entry)
+		}
+	}
+	next, err := cmd(users[0], repository.OpenUnsold, "")
+	if err != nil || next.RoundNumber != 3 || next.Phase != "NOMINATING" {
+		t.Fatalf("next round: %+v %v", next, err)
+	}
+	if _, err = cmd(users[0], repository.NominateUnsold, running.Queue[0].RoomPlayerID); !errors.Is(err, repository.ErrUnsoldPlayer) {
+		t.Fatalf("sold renomination: %v", err)
+	}
+	if _, err = cmd(users[0], repository.NominateUnsold, running.Queue[1].RoomPlayerID); err != nil {
+		t.Fatal(err)
+	}
+
 }

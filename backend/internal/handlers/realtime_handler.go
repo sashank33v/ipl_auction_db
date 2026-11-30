@@ -283,7 +283,7 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if !pull(false, false) {
 					return
 				}
-			case repository.OpenUnsold, repository.NominateUnsold, repository.LockUnsold:
+			case repository.OpenUnsold, repository.NominateUnsold, repository.LockUnsold, repository.StartUnsold:
 				cmdCtx, stop := context.WithTimeout(ctx, 3*time.Second)
 				state, status, detail := executeUnsold(cmdCtx, h.auctions, auctionID, user, message.Type, message.Payload)
 				stop()

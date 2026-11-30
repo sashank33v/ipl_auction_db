@@ -22,11 +22,18 @@ const (
 	OpenUnsold     = "HOST_START_UNSOLD_ROUND"
 	NominateUnsold = "UNSOLD_NOMINATE"
 	LockUnsold     = "HOST_LOCK_UNSOLD_NOMINATIONS"
+	StartUnsold    = "HOST_START_UNSOLD_AUCTION"
 )
 
 type UnsoldPoolPlayer struct {
 	RoomPlayerID string   `json:"room_player_id"`
 	TeamIDs      []string `json:"team_ids"`
+}
+type UnsoldQueueEntry struct {
+	RoomPlayerID string     `json:"room_player_id"`
+	Position     int        `json:"position"`
+	RevealedAt   *time.Time `json:"revealed_at"`
+	Outcome      *string    `json:"outcome"`
 }
 type UnsoldRoundState struct {
 	AuctionID   string             `json:"auction_id"`
@@ -34,6 +41,9 @@ type UnsoldRoundState struct {
 	Phase       string             `json:"phase"`
 	OpenedAt    time.Time          `json:"opened_at"`
 	LockedAt    *time.Time         `json:"locked_at"`
+	StartedAt   *time.Time         `json:"started_at"`
+	CompletedAt *time.Time         `json:"completed_at"`
+	Queue       []UnsoldQueueEntry `json:"queue"`
 	Nominations []UnsoldNomination `json:"nominations"`
 	Pool        []UnsoldPoolPlayer `json:"pool"`
 }
@@ -42,7 +52,7 @@ type UnsoldRoundState struct {
 // by player, retaining every nominating team for the subsequent mini-auction.
 func GetUnsoldRoundState(ctx context.Context, db DBTX, id string, round int) (*UnsoldRoundState, error) {
 	s := &UnsoldRoundState{AuctionID: id, RoundNumber: round, Pool: make([]UnsoldPoolPlayer, 0)}
-	err := db.QueryRow(ctx, `SELECT phase,opened_at,locked_at FROM unsold_rounds WHERE auction_id=$1 AND round_number=$2`, id, round).Scan(&s.Phase, &s.OpenedAt, &s.LockedAt)
+	err := db.QueryRow(ctx, `SELECT phase,opened_at,locked_at,started_at,completed_at FROM unsold_rounds WHERE auction_id=$1 AND round_number=$2`, id, round).Scan(&s.Phase, &s.OpenedAt, &s.LockedAt, &s.StartedAt, &s.CompletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrUnsoldNotFound
 	}
@@ -62,6 +72,22 @@ func GetUnsoldRoundState(ctx context.Context, db DBTX, id string, round int) (*U
 			s.Pool = append(s.Pool, UnsoldPoolPlayer{RoomPlayerID: n.RoomPlayerID, TeamIDs: []string{}})
 		}
 		s.Pool[i].TeamIDs = append(s.Pool[i].TeamIDs, n.TeamID)
+	}
+	s.Queue = make([]UnsoldQueueEntry, 0)
+	rows, err := db.Query(ctx, `SELECT room_player_id,position,revealed_at,outcome FROM unsold_round_queue WHERE auction_id=$1 AND round_number=$2 ORDER BY position`, id, round)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var entry UnsoldQueueEntry
+		if err = rows.Scan(&entry.RoomPlayerID, &entry.Position, &entry.RevealedAt, &entry.Outcome); err != nil {
+			return nil, err
+		}
+		s.Queue = append(s.Queue, entry)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
 	}
 	return s, nil
 }
@@ -102,8 +128,15 @@ func (r *AuctionEngineRepository) UnsoldCommand(ctx context.Context, id, user, c
 	var event, team string
 	switch command {
 	case OpenUnsold:
-		// 5C supports opening the first round only. Further rounds require 5D.
-		if kind != "MAIN" {
+		if kind == "UNSOLD" {
+			var complete bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM unsold_rounds WHERE auction_id=$1 AND round_number=$2 AND phase='COMPLETED')`, id, round).Scan(&complete); err != nil {
+				return nil, err
+			}
+			if !complete {
+				return nil, ErrUnsoldConflict
+			}
+		} else if kind != "MAIN" {
 			return nil, ErrUnsoldConflict
 		}
 		var pending, availableUnsold bool
@@ -125,6 +158,36 @@ func (r *AuctionEngineRepository) UnsoldCommand(ctx context.Context, id, user, c
 			return nil, err
 		}
 		event = "UNSOLD_ROUND_OPENED"
+	case StartUnsold:
+		if kind != "UNSOLD" {
+			return nil, ErrUnsoldConflict
+		}
+		tag, e := tx.Exec(ctx, `UPDATE unsold_rounds SET phase='RUNNING',started_at=clock_timestamp() WHERE auction_id=$1 AND round_number=$2 AND phase='LOCKED'`, id, round)
+		if e != nil {
+			return nil, e
+		}
+		if tag.RowsAffected() != 1 {
+			return nil, ErrUnsoldConflict
+		}
+		// Every nomination must still refer to an unsold player in this room.
+		var invalid bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM unsold_nominations n LEFT JOIN room_players p ON p.id=n.room_player_id AND p.room_id=$3 WHERE n.auction_id=$1 AND n.round_number=$2 AND (p.id IS NULL OR p.status<>'UNSOLD'))`, id, round, room).Scan(&invalid); err != nil {
+			return nil, err
+		}
+		if invalid {
+			return nil, ErrUnsoldConflict
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO unsold_round_queue(auction_id,round_number,room_id,room_player_id,position)
+ SELECT $1,$2,$3,room_player_id,(row_number() OVER(ORDER BY first_nomination,room_player_id))::integer FROM
+ (SELECT room_player_id,min(nominated_at) AS first_nomination FROM unsold_nominations WHERE auction_id=$1 AND round_number=$2 GROUP BY room_player_id) AS candidates`, id, round, room)
+		if err != nil {
+			return nil, err
+		}
+		_, err = tx.Exec(ctx, `UPDATE auctions SET last_controlled_by=$2,updated_at=clock_timestamp() WHERE id=$1`, id, member)
+		if err != nil {
+			return nil, err
+		}
+		event = "UNSOLD_AUCTION_STARTED"
 	case NominateUnsold, LockUnsold:
 		if kind != "UNSOLD" {
 			return nil, ErrUnsoldConflict

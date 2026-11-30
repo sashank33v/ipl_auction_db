@@ -74,6 +74,9 @@ func (h *UnsoldNominationHandler) OpenRound(w http.ResponseWriter, r *http.Reque
 func (h *UnsoldNominationHandler) Nominate(w http.ResponseWriter, r *http.Request) {
 	h.unsoldCommand(w, r, repository.NominateUnsold)
 }
+func (h *UnsoldNominationHandler) StartMiniAuction(w http.ResponseWriter, r *http.Request) {
+	h.unsoldCommand(w, r, repository.StartUnsold)
+}
 func (h *UnsoldNominationHandler) LockRound(w http.ResponseWriter, r *http.Request) {
 	h.unsoldCommand(w, r, repository.LockUnsold)
 }
