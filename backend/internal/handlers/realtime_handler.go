@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/middleware"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/outbox"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/repository"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/services"
 )
@@ -25,6 +26,7 @@ type liveConnection struct{ cancel context.CancelFunc }
 type RealtimeHandler struct {
 	ctx         context.Context
 	repo        *repository.RealtimeRepository
+	outboxHub   *outbox.Hub
 	sessions    *services.SessionService
 	bids        *BidHandler
 	auctions    *services.AuctionService
@@ -41,6 +43,9 @@ func NewRealtimeHandler(ctx context.Context, repo *repository.RealtimeRepository
 func allowedSocketOrigin(values []string, expected string) bool {
 	return len(values) == 0 || (len(values) == 1 && expected != "" && values[0] == expected)
 }
+
+// SetOutboxHub is called once before serving any requests.
+func (h *RealtimeHandler) SetOutboxHub(hub *outbox.Hub) { h.outboxHub = hub }
 func (h *RealtimeHandler) Close() {
 	h.mu.Lock()
 	h.closed = true
@@ -157,6 +162,12 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.unregister(key, c)
+	var wake <-chan struct{}
+	if h.outboxHub != nil {
+		var unsubscribe func()
+		wake, unsubscribe = h.outboxHub.Subscribe(auctionID)
+		defer unsubscribe()
+	}
 	closeOnCancel := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer closeOnCancel()
 	conn.SetReadLimit(8 << 10)
@@ -245,6 +256,10 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-poll.C:
 			if !pull(time.Since(lastRefresh) >= 2*time.Second, false) {
+				return
+			}
+		case <-wake:
+			if !pull(false, false) {
 				return
 			}
 		case message := <-incoming:

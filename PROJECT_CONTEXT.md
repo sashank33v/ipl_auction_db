@@ -1,5 +1,13 @@
 # IPL Auction Arena — Persistent Project Context
 
+### Current checkpoint — Milestone 6C (2026-11-30; implementation, local verification pending)
+
+- 6B security implementation committed at `909cb77bc770106690f2655d6049e74074131712`. Permanent dataset protection is migration 000009. Outbox migration is 000010. Production HTTPS verification remains pending.
+- Migration 000010 adds attempts, next_attempt_at, last_error, FAILED status and due index; abandoned legacy PROCESSING rows return to PENDING. Existing PUBLISHED rows remain untouched. Apply before starting updated server; back up first.
+- One bounded worker claims committed due rows with FOR UPDATE SKIP LOCKED, checks canonical event identity and payload, dispatches auction-scoped coalescing wake-up hints, then commits PUBLISHED or retry/FAILED state. Five total attempts, retry delays 1/2/4/8 seconds. Transaction failure rolls back claim; database outages are retried by worker without a persisted failure count. Notification may repeat after crash; socket cursor and canonical sequence control delivery. PUBLISHED means hint dispatched, not per-client acknowledgment. No external broker, no auction rule or event writer changes.
+- Existing 500ms WebSocket replay polling and immediate command response remain as safety paths, including during a worker failure. Subscription begins after snapshot fetch, so polling also covers that connection race. Authentication and room checks remain in Pull. Worker stops on server context cancellation and is joined before DB closes.
+- Standalone hub/worker race tests passed in Go 1.23.2; full Go 1.26 build, PostgreSQL migration/dispatch integration, live smoke and restart checks pending locally. Read-only check script included. 6D only after these gates.
+
 Baseline: 2026-11-27 | Source: `ipl_auction_db-main (3).zip` | Requirements: `README.md`
 
 ## 1. Working agreement and status
@@ -433,3 +441,29 @@ Deployment:
 - Dataset upgrades require controlled developer migrations.
 
 Next: Milestone 6C — Transactional Outbox.
+
+## Milestone 6C — Transactional Outbox
+
+- Integrated committed event dispatch worker.
+- PostgreSQL FOR UPDATE SKIP LOCKED claims.
+- Exponential retry: 1, 2, 4, 8 seconds.
+- Maximum five attempts; terminal FAILED state.
+- Auction-specific WebSocket notification hub.
+- Existing polling fallback preserved.
+- Durable event sequence-based replay.
+- Graceful worker shutdown.
+- No external broker dependency.
+- Migration 000010 applied; dirty=false.
+- Permanent 543-player dataset lock preserved.
+- Build, unit, race and PostgreSQL integration tests passed.
+- Live REST, WebSocket and restart smoke tests passed.
+- Existing 6B security protections preserved.
+
+Limitations:
+- PUBLISHED means notification dispatched, not client acknowledgment.
+- Single-instance notification hub.
+- FAILED rows require reviewed operator intervention.
+- Real process kill during dispatch remains a further resilience test.
+- Multi-instance testing deferred.
+
+Next: Milestone 6D — Presence and Reconnection.

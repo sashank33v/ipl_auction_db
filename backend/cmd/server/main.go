@@ -15,6 +15,7 @@ import (
 	"github.com/sashank33v/ipl_auction_db/backend/internal/config"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/database"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/handlers"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/outbox"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/repository"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/rooms"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/services"
@@ -83,7 +84,16 @@ func main() {
 	eventHandler := handlers.NewAuctionEventHandler(eventService, auctionService, participantService)
 	mainNominationHandler := handlers.NewMainNominationHandler(mainNominationWorkflowService)
 
+	outboxHub := outbox.NewHub()
+	outboxRepo := repository.NewOutboxDispatchRepository(db)
+	outboxCheckCtx, outboxCheckCancel := context.WithTimeout(ctx, 5*time.Second)
+	outboxCheckErr := outboxRepo.CheckSchema(outboxCheckCtx)
+	outboxCheckCancel()
+	if outboxCheckErr != nil {
+		log.Fatalf("Outbox schema check failed (apply migration 000010): %v", outboxCheckErr)
+	}
 	realtimeHandler := handlers.NewRealtimeHandler(ctx, repository.NewRealtimeRepository(db), sessionService, bidHandler, auctionService, cfg.FrontendURL)
+	realtimeHandler.SetOutboxHub(outboxHub)
 	router := api.NewRouter(cfg.FrontendURL, authHandler, meHandler, roomHandler, participantHandler, teamHandler, playerHandler, roomPlayerHandler, auctionHandler, bidHandler, squadHandler, nominationHandler, mainNominationHandler, eventHandler, sessionService, userService, realtimeHandler)
 
 	server := &http.Server{
@@ -104,6 +114,11 @@ func main() {
 	log.Printf("Auction engine started; %d interrupted auctions require host resume", recovered)
 	engineDone := make(chan struct{})
 	go func() { defer close(engineDone); engine.Run(ctx) }()
+	outboxDone := make(chan struct{})
+	go func() {
+		defer close(outboxDone)
+		outbox.Run(ctx, outboxRepo, outboxHub.Publish)
+	}()
 	go func() {
 		log.Printf("Server starting on port http://localhost:%s", cfg.ServerPort)
 
@@ -127,6 +142,7 @@ func main() {
 
 	realtimeHandler.Close()
 	<-engineDone
+	<-outboxDone
 	actors.Close()
 	log.Println("Server stopped")
 }
