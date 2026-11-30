@@ -85,10 +85,6 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 
 		r.Route("/participants", func(r chi.Router) {
 			r.Get("/{id}", participantHandler.GetParticipantByID)
-			r.Put(
-				"/{id}/connection-status",
-				participantHandler.UpdateConnectionStatus,
-			)
 		})
 
 		r.Route("/teams", func(r chi.Router) {
@@ -119,16 +115,16 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 			r.Post("/{roomID}", auctionHandler.CreateAuction)
 
 			r.Get("/{auctionID}/bids", bidHandler.GetAuctionBids)
-			r.Post("/{auctionID}/bids", bidHandler.PlaceBid)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/bids", bidHandler.PlaceBid)
 			r.Get(
 				"/{auctionID}/bids/request/{requestID}",
 				bidHandler.GetBidByRequestID,
 			)
 
-			r.Post("/{auctionID}/unsold/open", nominationHandler.OpenRound)
-			r.Post("/{auctionID}/unsold/nominate", nominationHandler.Nominate)
-			r.Post("/{auctionID}/unsold/lock", nominationHandler.LockRound)
-			r.Post("/{auctionID}/unsold/start", nominationHandler.StartMiniAuction)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/unsold/open", nominationHandler.OpenRound)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/unsold/nominate", nominationHandler.Nominate)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/unsold/lock", nominationHandler.LockRound)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/unsold/start", nominationHandler.StartMiniAuction)
 			r.Get("/{auctionID}/unsold/rounds/{roundNumber}/state", nominationHandler.RoundState)
 
 			r.Get(
@@ -149,13 +145,13 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 				eventHandler.GetEventsAfterSequence,
 			)
 			// Main queue nominations are now server-driven.
-			r.Post("/{auctionID}/recover/resume", auctionHandler.ResumeRecoveredAuction)
-			r.Post("/{auctionID}/complete", auctionHandler.CompleteAuction)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/recover/resume", auctionHandler.ResumeRecoveredAuction)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/complete", auctionHandler.CompleteAuction)
 			r.Get("/{auctionID}/results", auctionHandler.AuctionResults)
-			r.Post("/{auctionID}/skip", auctionHandler.SkipPlayer)
-			r.Post("/{auctionID}/skip/cancel", auctionHandler.CancelSkip)
-			r.Post("/{auctionID}/pause", auctionHandler.PauseAuction)
-			r.Post("/{auctionID}/resume", auctionHandler.ResumeAuction)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/skip", auctionHandler.SkipPlayer)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/skip/cancel", auctionHandler.CancelSkip)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/pause", auctionHandler.PauseAuction)
+			r.With(realtimeHandler.RequirePresence).Post("/{auctionID}/resume", auctionHandler.ResumeAuction)
 		})
 		r.Get("/bids/{id}", bidHandler.GetBidByID)
 

@@ -94,6 +94,7 @@ func main() {
 	}
 	realtimeHandler := handlers.NewRealtimeHandler(ctx, repository.NewRealtimeRepository(db), sessionService, bidHandler, auctionService, cfg.FrontendURL)
 	realtimeHandler.SetOutboxHub(outboxHub)
+	participantHandler.SetPresence(realtimeHandler)
 	router := api.NewRouter(cfg.FrontendURL, authHandler, meHandler, roomHandler, participantHandler, teamHandler, playerHandler, roomPlayerHandler, auctionHandler, bidHandler, squadHandler, nominationHandler, mainNominationHandler, eventHandler, sessionService, userService, realtimeHandler)
 
 	server := &http.Server{

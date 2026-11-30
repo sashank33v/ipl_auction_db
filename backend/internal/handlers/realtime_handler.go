@@ -22,7 +22,11 @@ import (
 
 const socketWriteTimeout = 5 * time.Second
 
-type liveConnection struct{ cancel context.CancelFunc }
+type liveConnection struct {
+	ctx       context.Context
+	cancel    context.CancelFunc
+	tokenHash string
+}
 type RealtimeHandler struct {
 	ctx         context.Context
 	repo        *repository.RealtimeRepository
@@ -157,7 +161,7 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 	key := roomID + ":" + user
-	c := &liveConnection{cancel: cancel}
+	c := &liveConnection{ctx: ctx, cancel: cancel, tokenHash: tokenHash}
 	if !h.register(key, c) {
 		return
 	}
@@ -206,6 +210,7 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return conn.WriteJSON(socketEnvelope{Type: kind, RoomID: roomID, AuctionID: auctionID, Sequence: seq, EventID: eventID, Timestamp: stamp, Payload: payload})
 	}
+	h.applyPresence(snapshot.Participants)
 	cursor := snapshot.Sequence
 	if send("AUCTION_STATE", snapshot, &cursor, "", snapshot.ServerTime) != nil {
 		return
@@ -242,6 +247,7 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return false
 			}
 		}
+		h.applyPresence(s.Participants)
 		cursor = s.Sequence
 		lastRefresh = time.Now()
 		return send("AUCTION_STATE", s, &cursor, "", s.ServerTime) == nil
@@ -263,7 +269,7 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case message := <-incoming:
-			if !auth() {
+			if !h.isCurrent(key, c) || !auth() {
 				return
 			}
 			switch message.Type {

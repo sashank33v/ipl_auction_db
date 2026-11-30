@@ -15,6 +15,7 @@ var ErrRealtimeForbidden = errors.New("auction not found or membership required"
 // LiveSnapshot is captured with its event high-water mark in one repeatable
 // read transaction, so it cannot combine states from different commits.
 type LiveSnapshot struct {
+	Participants      []RoomParticipant `json:"participants"`
 	SkipVotes         *SkipVoteState    `json:"skip_votes"`
 	MinimumNextBid    *string           `json:"minimum_next_bid"`
 	BidIncrement      *string           `json:"bid_increment"`
@@ -103,6 +104,10 @@ func (r *RealtimeRepository) Pull(ctx context.Context, auctionID, userID string,
 		if s.CurrentPlayer == nil {
 			return nil, nil, errors.New("current player missing")
 		}
+	}
+	s.Participants, err = NewRoomParticipantRepository(tx).GetByRoom(ctx, a.RoomID)
+	if err != nil {
+		return nil, nil, err
 	}
 	s.Teams, err = NewTeamRepository(tx).GetByRoom(ctx, a.RoomID)
 	if err != nil {

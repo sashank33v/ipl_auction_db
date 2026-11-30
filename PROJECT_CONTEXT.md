@@ -467,3 +467,31 @@ Limitations:
 - Multi-instance testing deferred.
 
 Next: Milestone 6D — Presence and Reconnection.
+
+## Milestone 6D — Presence and Reconnection
+
+Implemented and verified:
+- Server-controlled WebSocket presence.
+- Removed client-controlled connection status endpoint.
+- Session-bound REST live command admission.
+- Duplicate socket replacement and safe cleanup.
+- Disconnected live commands rejected.
+- Reconnect restores authoritative auction state.
+- Participant presence included in snapshots.
+- Host disconnect does not interrupt auction.
+- Host controls restored after reconnect.
+- All participants disconnected after server restart.
+- Build, vet, race and automated smoke tests passed.
+- Postman manual presence verification passed.
+- 528 outbox events published successfully.
+- Zero pending, failed or missing outbox events.
+- Zero invalid event metadata.
+
+Limitations:
+- Single-instance, process-local presence.
+- Network failure detection depends on heartbeat.
+- Commands admitted before disconnect may finish.
+- Lobby presence remains outside live-auction scope.
+- Existing REST smoke scripts require presence adaptation.
+
+Next: Milestone 6E — Concurrency, Integrity and Load Testing.

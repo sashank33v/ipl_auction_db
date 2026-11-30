@@ -13,6 +13,7 @@ import (
 
 type RoomParticipantHandler struct {
 	participantService *services.RoomParticipantService
+	presence           *RealtimeHandler
 }
 
 func NewRoomParticipantHandler(
@@ -21,6 +22,10 @@ func NewRoomParticipantHandler(
 	return &RoomParticipantHandler{
 		participantService: participantService,
 	}
+}
+
+func (h *RoomParticipantHandler) SetPresence(p *RealtimeHandler) {
+	h.presence = p
 }
 
 type JoinRoomRequest struct {
@@ -75,6 +80,10 @@ func (h *RoomParticipantHandler) JoinRoom(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	participant.ConnectionStatus = h.presence.presenceStatus(
+		participant.RoomID, participant.UserID,
+	)
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message":     "Joined room successfully",
 		"participant": participant,
@@ -115,6 +124,8 @@ func (h *RoomParticipantHandler) GetRoomParticipants(w http.ResponseWriter, r *h
 		http.Error(w, "You are not a member of this room", http.StatusForbidden)
 		return
 	}
+
+	h.presence.applyPresence(participants)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"count":        len(participants),
@@ -175,75 +186,11 @@ func (h *RoomParticipantHandler) GetParticipantByID(
 		return
 	}
 
+	participant.ConnectionStatus = h.presence.presenceStatus(
+		participant.RoomID, participant.UserID,
+	)
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"participant": participant,
-	})
-}
-
-type UpdateConnectionStatusRequest struct {
-	Status string `json:"status"`
-}
-
-func (h *RoomParticipantHandler) UpdateConnectionStatus(
-	w http.ResponseWriter,
-	r *http.Request,
-) {
-	userID, ok := middleware.UserIDFromContext(r.Context())
-	if !ok || userID == "" {
-		http.Error(w, "Authentication required", http.StatusUnauthorized)
-		return
-	}
-
-	participantID := strings.TrimSpace(chi.URLParam(r, "id"))
-	if participantID == "" {
-		http.Error(w, "Participant ID is required", http.StatusBadRequest)
-		return
-	}
-
-	participant, err := h.participantService.GetParticipantByID(
-		r.Context(),
-		participantID,
-	)
-	if err != nil {
-		http.Error(w, "Failed to retrieve participant", http.StatusInternalServerError)
-		return
-	}
-	if participant == nil {
-		http.Error(w, "Participant not found", http.StatusNotFound)
-		return
-	}
-
-	if participant.UserID != userID {
-		http.Error(w, "You can only update your own connection status", http.StatusForbidden)
-		return
-	}
-
-	var req UpdateConnectionStatusRequest
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
-		return
-	}
-
-	req.Status = strings.ToUpper(strings.TrimSpace(req.Status))
-
-	if req.Status != "CONNECTED" && req.Status != "DISCONNECTED" {
-		http.Error(w, "Status must be CONNECTED or DISCONNECTED", http.StatusBadRequest)
-		return
-	}
-
-	if err := h.participantService.UpdateConnectionStatus(
-		r.Context(),
-		participantID,
-		req.Status,
-	); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"message": "Connection status updated",
-		"status":  req.Status,
 	})
 }
