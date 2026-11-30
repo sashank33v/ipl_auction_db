@@ -1,5 +1,12 @@
 # IPL Auction Arena — Persistent Project Context
 
+### Current checkpoint — Milestone 6E (2026-11-30; test implementation, local verification pending)
+
+- Latest inspected main commit `543bf81a13f6a9d7c5f7b02947ac492357549771` adds live presence admission, matching session checks, replacement connection safety and participant snapshot state. 6C and 6D source present; historical verification notes below are not overwritten. Migrations remain at 000010; no runtime or database schema change in 6E.
+- Added `backend/internal/services/concurrency_6e_test.go` (4/10 member rooms, bid/skip ordering, duplicate bid requests, equal rival bids, timer settlement, sequence/purse/squad/outbox integrity), `backend/internal/rooms/load_6e_test.go` (backpressure and actor-only benchmark), `backend/internal/handlers/live_6e_test.go` (four live sockets and mixed REST/WS request replay, reconnect and offline gate), and read-only `scripts/check_integrity_6e.sh`.
+- Actor test against latest matching Git blobs passed 10 repeated race runs; actor-only benchmark completed. Full Go 1.26 compile, PostgreSQL integration and live smoke remain unexecuted in generation environment. Run only on disposable databases, with explicit opt-in. No production capacity claim; sustained multi-room WebSocket load is a further deployment gate.
+- Next: run 6E acceptance gates and resolve any discovered issues before architecture cleanup (6F). Keep production HTTPS and advanced load verification for deployment.
+
 ### Current checkpoint — Milestone 6C (2026-11-30; implementation, local verification pending)
 
 - 6B security implementation committed at `909cb77bc770106690f2655d6049e74074131712`. Permanent dataset protection is migration 000009. Outbox migration is 000010. Production HTTPS verification remains pending.
