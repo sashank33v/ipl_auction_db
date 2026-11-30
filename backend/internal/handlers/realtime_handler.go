@@ -256,6 +256,37 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if !pull(true, true) {
 					return
 				}
+			case "SKIP_VOTE", "CANCEL_SKIP":
+				cmdCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+
+				result, status, detail := executeSkip(
+					cmdCtx, h.auctions, auctionID, user,
+					message.Payload,
+					message.Type == "CANCEL_SKIP",
+				)
+
+				stop()
+
+				if status != 200 {
+					if send("ERROR", map[string]any{
+						"command": message.Type,
+						"status":  status,
+						"message": detail,
+					}, nil, "", time.Now().UTC()) != nil {
+						return
+					}
+					continue
+				}
+
+				if send("SKIP_VOTE_RESULT", result,
+					nil, "", time.Now().UTC()) != nil {
+					return
+				}
+
+				if !pull(false, false) {
+					return
+				}
+
 			case "HOST_END":
 				cmdCtx, stop := context.WithTimeout(ctx, 3*time.Second)
 				result, status, detail := executeCompletion(cmdCtx, h.auctions, auctionID, user, message.Payload)

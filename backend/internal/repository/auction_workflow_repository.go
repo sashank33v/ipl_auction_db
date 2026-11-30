@@ -166,6 +166,12 @@ func (r *AuctionWorkflowRepository) AcceptBid(
 		return nil, errors.New("team does not belong to this room")
 	}
 
+	if err = checkSkipBidLock(
+		ctx, tx, params.AuctionID, params.TeamID,
+	); err != nil {
+		return nil, err
+	}
+
 	// Lock and validate current room player.
 	var (
 		roomPlayerRoom  string
@@ -522,6 +528,12 @@ func (r *AuctionWorkflowRepository) AcceptBid(
 
 	if err != nil {
 		return nil, fmt.Errorf("insert outbox event: %w", err)
+	}
+
+	if err = afterAcceptedBid(
+		ctx, tx, params.AuctionID,
+	); err != nil {
+		return nil, err
 	}
 
 	return bid, nil

@@ -20,6 +20,7 @@ func NewAuctionSaleRepository(db DBTX) *AuctionSaleRepository {
 type CompleteSaleParams struct {
 	AuctionID    string
 	EventPayload json.RawMessage
+	skipVote     bool
 }
 
 type SaleResult struct {
@@ -105,7 +106,7 @@ func (r *AuctionSaleRepository) CompleteSale(
 		return nil, errors.New("no accepted bid available for sale")
 	}
 
-	if !timerExpired {
+	if !timerExpired && !params.skipVote {
 		return nil, errors.New("auction timer has not expired")
 	}
 

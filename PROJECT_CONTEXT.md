@@ -367,3 +367,26 @@ Apply migration 000007 before starting the server. After locking the round, host
 ## Milestone 5E — Completion (implementation; local validation pending)
 - Host-only REST completion and WS HOST_END share actor/transaction, verify active idle state, terminal main pool and all opened unsold queues, one franchise per participant, exact squad/overseas and purse constraints, sold/squad consistency. Return 409 on invalid state, allow host to continue unsold rounds. No new migration: frozen JSON projection in committed completion event and outbox, returned via member-only GET results, host retry idempotent. No automatic auction completion. Existing state gates protect auction/lobby mutations; transient presence remains independent. No photo binary snapshot. Legacy completed records without projection not backfilled.
 - Local fixture intentionally creates 72 synthetic domestic squad assignments in a newly created room, tests guards and final snapshot; not a substitute for full real auction acceptance. Build, full Go tests, PostgreSQL and WebSocket completion need local validation. Photo packaging/credits remains a release task; source manifest shows rights not cleared, keep uncleared binaries outside public Git.
+
+## Milestone 6A — Smart Skip Voting (Completed)
+
+- Optional skip voting for all participants.
+- No special host skip privileges.
+- Skipped participants cannot place new bids.
+- One skip cancellation per player per round.
+- Unanimous skip without accepted bid: UNSOLD.
+- All challengers skip with accepted bid: SOLD.
+- Existing highest bid remains binding.
+- REST: POST /auctions/{auctionID}/skip
+- REST: POST /auctions/{auctionID}/skip/cancel
+- WS commands: SKIP_VOTE, CANCEL_SKIP.
+- Vote and cancellation events persisted in auction_events.
+- No new database migration required.
+- MAIN and UNSOLD mini-auctions supported.
+- Build, vet, unit, race, REST, WebSocket, reconnect,
+  restart, mini-auction and database checks passed.
+- Concurrent skip-first race verified.
+- Bid-first race and repeated load tests deferred to 6E.
+
+Next: Milestone 6B — Authentication, API Security
+and Master Data Protection.

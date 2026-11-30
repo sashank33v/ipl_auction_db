@@ -155,6 +155,8 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 			r.Post("/{auctionID}/recover/resume", auctionHandler.ResumeRecoveredAuction)
 			r.Post("/{auctionID}/complete", auctionHandler.CompleteAuction)
 			r.Get("/{auctionID}/results", auctionHandler.AuctionResults)
+			r.Post("/{auctionID}/skip", auctionHandler.SkipPlayer)
+			r.Post("/{auctionID}/skip/cancel", auctionHandler.CancelSkip)
 			r.Post("/{auctionID}/pause", auctionHandler.PauseAuction)
 			r.Post("/{auctionID}/resume", auctionHandler.ResumeAuction)
 		})

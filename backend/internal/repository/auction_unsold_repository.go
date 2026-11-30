@@ -20,6 +20,7 @@ func NewAuctionUnsoldRepository(db DBTX) *AuctionUnsoldRepository {
 type MarkUnsoldParams struct {
 	AuctionID    string
 	EventPayload json.RawMessage
+	skipVote     bool
 }
 
 type UnsoldResult struct {
@@ -97,7 +98,7 @@ func (r *AuctionUnsoldRepository) MarkUnsold(
 		return nil, errors.New("player has an accepted bid and cannot be marked unsold")
 	}
 
-	if !timerExpired {
+	if !timerExpired && !params.skipVote {
 		return nil, errors.New("auction timer has not expired")
 	}
 

@@ -203,6 +203,10 @@ func (h *BidHandler) placeAuthenticatedBid(ctx context.Context, userID, auctionI
 		},
 	)
 	if err != nil {
+		if errors.Is(err, repository.ErrSkipBidLocked) {
+			return nil, http.StatusConflict, repository.ErrSkipBidLocked
+		}
+
 		if errors.Is(err, rooms.ErrBusy) {
 			return nil, http.StatusServiceUnavailable, errors.New("Room is busy; retry with the same request ID")
 		}
