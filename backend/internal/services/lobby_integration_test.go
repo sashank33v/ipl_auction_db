@@ -49,7 +49,7 @@ func TestLobbyLifecycleIntegration(t *testing.T) {
 		clean, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if roomID != "" {
-			for _, q := range []string{"DELETE FROM outbox_events WHERE room_id=$1", "DELETE FROM auction_events WHERE room_id=$1", "DELETE FROM bids WHERE room_id=$1", "DELETE FROM squads WHERE room_id=$1", "DELETE FROM auctions WHERE room_id=$1", "DELETE FROM teams WHERE room_id=$1", "DELETE FROM room_players WHERE room_id=$1", "DELETE FROM room_participants WHERE room_id=$1", "DELETE FROM rooms WHERE id=$1"} {
+			for _, q := range []string{"DELETE FROM unsold_nominations WHERE room_id=$1", "DELETE FROM unsold_rounds WHERE auction_id IN (SELECT id FROM auctions WHERE room_id=$1)", "DELETE FROM outbox_events WHERE room_id=$1", "DELETE FROM auction_events WHERE room_id=$1", "DELETE FROM bids WHERE room_id=$1", "DELETE FROM squads WHERE room_id=$1", "DELETE FROM auctions WHERE room_id=$1", "DELETE FROM teams WHERE room_id=$1", "DELETE FROM room_players WHERE room_id=$1", "DELETE FROM room_participants WHERE room_id=$1", "DELETE FROM rooms WHERE id=$1"} {
 				if _, err := pool.Exec(clean, q, roomID); err != nil {
 					t.Errorf("fixture cleanup: %v", err)
 				}
@@ -473,5 +473,104 @@ func TestLobbyLifecycleIntegration(t *testing.T) {
 	var events, outbox int
 	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM auction_events WHERE auction_id=$1 AND event_type='PLAYER_SOLD'),(SELECT count(*) FROM outbox_events WHERE auction_id=$1 AND event_type='PLAYER_SOLD')`, started.ID).Scan(&events, &outbox); err != nil || events != 1 || outbox != 1 {
 		t.Fatalf("sale event/outbox counts=%d/%d err=%v", events, outbox, err)
+	}
+	// 5C: only the disposable fixture is fast-forwarded; real main-pool
+	// exhaustion is still required by the production command.
+	cmd := func(user, action, player string) (*repository.UnsoldRoundState, error) {
+		return as.UnsoldCommand(ctx, started.ID, user, action, player)
+	}
+	if _, err := cmd(users[0], repository.OpenUnsold, ""); !errors.Is(err, repository.ErrUnsoldConflict) {
+		t.Fatalf("early open: %v", err)
+	}
+	if _, err := cmd(outsider, repository.OpenUnsold, ""); !errors.Is(err, repository.ErrUnsoldForbidden) {
+		t.Fatalf("outsider open: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE room_players SET status='UNSOLD' WHERE room_id=$1 AND status='AVAILABLE'`, roomID); err != nil {
+		t.Fatal(err)
+	}
+	var other string
+	for _, m := range members {
+		if m.UserID != users[0] {
+			other = m.UserID
+			break
+		}
+	}
+	if _, err := cmd(other, repository.OpenUnsold, ""); !errors.Is(err, repository.ErrUnsoldForbidden) {
+		t.Fatalf("non-host open: %v", err)
+	}
+	opened, err := cmd(users[0], repository.OpenUnsold, "")
+	if err != nil || opened.RoundNumber != 2 || opened.Phase != "NOMINATING" || len(opened.Pool) != 0 {
+		t.Fatalf("open round: %+v %v", opened, err)
+	}
+	if _, err := cmd(users[0], repository.OpenUnsold, ""); !errors.Is(err, repository.ErrUnsoldConflict) {
+		t.Fatalf("reopen: %v", err)
+	}
+	if _, err := cmd(users[0], repository.NominateUnsold, preview[1].ID); !errors.Is(err, repository.ErrUnsoldPlayer) {
+		t.Fatalf("sold player nomination: %v", err)
+	}
+	if _, err := cmd(outsider, repository.NominateUnsold, preview[0].ID); !errors.Is(err, repository.ErrUnsoldForbidden) {
+		t.Fatalf("outsider nomination: %v", err)
+	}
+	for _, i := range []int{0, 2, 3, 4, 5} {
+		if _, err := cmd(users[0], repository.NominateUnsold, preview[i].ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := cmd(users[0], repository.NominateUnsold, preview[0].ID); !errors.Is(err, repository.ErrUnsoldDuplicate) {
+		t.Fatalf("duplicate nomination: %v", err)
+	}
+	if _, err := cmd(other, repository.NominateUnsold, preview[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	// Race two different candidates for the sixth and final slot.
+	race := make(chan error, 2)
+	for _, i := range []int{6, 7} {
+		go func(i int) { _, err := cmd(users[0], repository.NominateUnsold, preview[i].ID); race <- err }(i)
+	}
+	acceptedCount, limitCount := 0, 0
+	for i := 0; i < 2; i++ {
+		e := <-race
+		if e == nil {
+			acceptedCount++
+		} else if errors.Is(e, repository.ErrUnsoldLimit) {
+			limitCount++
+		} else {
+			t.Fatal(e)
+		}
+	}
+	if acceptedCount != 1 || limitCount != 1 {
+		t.Fatalf("nomination race: %d accepted, %d limited", acceptedCount, limitCount)
+	}
+	if _, err := cmd(other, repository.LockUnsold, ""); !errors.Is(err, repository.ErrUnsoldForbidden) {
+		t.Fatalf("non-host lock: %v", err)
+	}
+	lockedRound, err := cmd(users[0], repository.LockUnsold, "")
+	if err != nil || lockedRound.Phase != "LOCKED" || len(lockedRound.Nominations) != 7 || len(lockedRound.Pool) != 6 || lockedRound.LockedAt == nil {
+		t.Fatalf("lock: %+v %v", lockedRound, err)
+	}
+	if _, err := cmd(other, repository.NominateUnsold, preview[2].ID); !errors.Is(err, repository.ErrUnsoldConflict) {
+		t.Fatalf("nominate after lock: %v", err)
+	}
+	if _, err := as.UnsoldState(ctx, started.ID, outsider, 2); !errors.Is(err, repository.ErrUnsoldForbidden) {
+		t.Fatalf("outsider state: %v", err)
+	}
+	roundSnapshot, _, err := realtime.Pull(ctx, started.ID, other, nil, true)
+	if err != nil || roundSnapshot == nil || roundSnapshot.UnsoldRound == nil || roundSnapshot.UnsoldRound.Phase != "LOCKED" || len(roundSnapshot.UnsoldRound.Pool) != 6 {
+		t.Fatalf("snapshot: %+v %v", roundSnapshot, err)
+	}
+	advance("")
+	if _, err := engine.RecoverOnStartup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := as.ResumeRecoveredAuction(ctx, started.ID, users[0]); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := as.UnsoldState(ctx, started.ID, other, 2)
+	if err != nil || recovered.Phase != "LOCKED" || len(recovered.Nominations) != 7 {
+		t.Fatalf("recovery: %+v %v", recovered, err)
+	}
+	var nominationEvents, nominationOutbox int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM auction_events WHERE auction_id=$1 AND event_type IN ('UNSOLD_ROUND_OPENED','UNSOLD_PLAYER_NOMINATED','UNSOLD_NOMINATIONS_LOCKED')),(SELECT count(*) FROM outbox_events WHERE auction_id=$1 AND event_type IN ('UNSOLD_ROUND_OPENED','UNSOLD_PLAYER_NOMINATED','UNSOLD_NOMINATIONS_LOCKED'))`, started.ID).Scan(&nominationEvents, &nominationOutbox); err != nil || nominationEvents != 9 || nominationOutbox != 9 {
+		t.Fatalf("nomination events %d/%d: %v", nominationEvents, nominationOutbox, err)
 	}
 }

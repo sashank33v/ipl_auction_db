@@ -14,15 +14,16 @@ var ErrRealtimeForbidden = errors.New("auction not found or membership required"
 // LiveSnapshot is captured with its event high-water mark in one repeatable
 // read transaction, so it cannot combine states from different commits.
 type LiveSnapshot struct {
-	Auction           *Auction      `json:"auction"`
-	RoomStatus        string        `json:"room_status"`
-	ServerTime        time.Time     `json:"server_time"`
-	Sequence          int64         `json:"sequence"`
-	CurrentRoomPlayer *RoomPlayer   `json:"current_room_player"`
-	CurrentPlayer     *Player       `json:"current_player"`
-	Teams             []Team        `json:"teams"`
-	Squads            []SquadPlayer `json:"squads"`
-	LastEvent         *AuctionEvent `json:"last_event"`
+	Auction           *Auction          `json:"auction"`
+	RoomStatus        string            `json:"room_status"`
+	ServerTime        time.Time         `json:"server_time"`
+	Sequence          int64             `json:"sequence"`
+	CurrentRoomPlayer *RoomPlayer       `json:"current_room_player"`
+	CurrentPlayer     *Player           `json:"current_player"`
+	Teams             []Team            `json:"teams"`
+	Squads            []SquadPlayer     `json:"squads"`
+	LastEvent         *AuctionEvent     `json:"last_event"`
+	UnsoldRound       *UnsoldRoundState `json:"unsold_round"`
 }
 
 type RealtimeRepository struct{ pool *pgxpool.Pool }
@@ -66,6 +67,12 @@ func (r *RealtimeRepository) Pull(ctx context.Context, auctionID, userID string,
 	}
 	if err = tx.QueryRow(ctx, `SELECT status FROM rooms WHERE id=$1`, a.RoomID).Scan(&s.RoomStatus); err != nil {
 		return nil, nil, err
+	}
+	if a.RoundType == "UNSOLD" {
+		s.UnsoldRound, err = GetUnsoldRoundState(ctx, tx, a.ID, a.CurrentRoundNumber)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	if a.CurrentPlayerID != nil {
 		s.CurrentRoomPlayer, err = NewRoomPlayerRepository(tx).GetByID(ctx, *a.CurrentPlayerID)

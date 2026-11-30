@@ -123,7 +123,7 @@ func (r *AuctionEngineRepository) RecoverOnStartup(ctx context.Context) (int64, 
 var (
 	ErrRecoveryNotFound = errors.New("auction not found")
 	ErrRecoveryHostOnly = errors.New("only room host can resume recovery")
-	ErrRecoveryConflict = errors.New("auction is not a recoverable main auction")
+	ErrRecoveryConflict = errors.New("auction is not in a recoverable state")
 )
 
 // ResumeRecovered requires the host and preserves the current player and bid.
@@ -147,8 +147,19 @@ func (r *AuctionEngineRepository) ResumeRecovered(ctx context.Context, auctionID
 	if host != userID {
 		return ErrRecoveryHostOnly
 	}
-	if status != "RECOVERING" || roomStatus != "IN_PROGRESS" || round != "MAIN" {
+	if status != "RECOVERING" || roomStatus != "IN_PROGRESS" || (round != "MAIN" && round != "UNSOLD") {
 		return ErrRecoveryConflict
+	}
+	// 5C unsold rounds have no active player or bidding timer. Recover the
+	// nomination/locked phase without changing the committed pool.
+	if round == "UNSOLD" {
+		var valid bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM unsold_rounds u JOIN auctions a ON a.id=u.auction_id AND a.current_round_number=u.round_number WHERE a.id=$1 AND u.phase IN ('NOMINATING','LOCKED') AND a.current_player_id IS NULL AND a.current_bid IS NULL AND a.current_bidder_team_id IS NULL AND a.timer_started_at IS NULL AND a.timer_deadline_at IS NULL)`, auctionID).Scan(&valid); err != nil {
+			return err
+		}
+		if !valid {
+			return ErrRecoveryConflict
+		}
 	}
 	if (bid == nil) != (team == nil) || (current == nil && bid != nil) {
 		return fmt.Errorf("%w: inconsistent bid state", ErrRecoveryConflict)

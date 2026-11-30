@@ -123,6 +123,11 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 				bidHandler.GetBidByRequestID,
 			)
 
+			r.Post("/{auctionID}/unsold/open", nominationHandler.OpenRound)
+			r.Post("/{auctionID}/unsold/nominate", nominationHandler.Nominate)
+			r.Post("/{auctionID}/unsold/lock", nominationHandler.LockRound)
+			r.Get("/{auctionID}/unsold/rounds/{roundNumber}/state", nominationHandler.RoundState)
+
 			r.Get(
 				"/{auctionID}/unsold/rounds/{roundNumber}",
 				nominationHandler.GetNominationsByRound,

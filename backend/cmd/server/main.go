@@ -50,7 +50,6 @@ func main() {
 	nominationRepo := repository.NewUnsoldNominationRepository(db)
 	eventRepo := repository.NewAuctionEventRepository(db)
 
-	nominationWorkflowService := services.NewUnsoldNominationWorkflowService(txManager)
 	userService := services.NewUserService(userRepo)
 	sessionService := services.NewSessionService(sessionRepo)
 	roomService := services.NewRoomService(txManager, roomRepo)
@@ -62,7 +61,7 @@ func main() {
 	auctionService.SetCommandManager(actors)
 	bidService := services.NewBidService(bidRepo, auctionRepo)
 	squadService := services.NewSquadService(squadRepo, teamRepo)
-	nominationService := services.NewUnsoldNominationService(nominationRepo, auctionRepo, teamRepo, roomPlayerRepo, nominationWorkflowService)
+	nominationService := services.NewUnsoldNominationService(nominationRepo)
 	eventService := services.NewAuctionEventService(eventRepo, auctionRepo)
 	mainNominationWorkflowService := services.NewMainNominationWorkflowService(txManager)
 

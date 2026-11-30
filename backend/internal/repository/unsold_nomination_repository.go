@@ -27,37 +27,6 @@ func NewUnsoldNominationRepository(
 	return &UnsoldNominationRepository{db: db}
 }
 
-func (r *UnsoldNominationRepository) Create(
-	ctx context.Context,
-	nomination *UnsoldNomination,
-) error {
-	query := `
-		INSERT INTO unsold_nominations (
-			auction_id,
-			room_player_id,
-			team_id,
-			round_number
-		)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, nominated_at
-	`
-
-	err := r.db.QueryRow(
-		ctx,
-		query,
-		nomination.AuctionID,
-		nomination.RoomPlayerID,
-		nomination.TeamID,
-		nomination.RoundNumber,
-	).Scan(&nomination.ID, &nomination.NominatedAt)
-
-	if err != nil {
-		return fmt.Errorf("failed to create nomination: %w", err)
-	}
-
-	return nil
-}
-
 func (r *UnsoldNominationRepository) GetByID(
 	ctx context.Context,
 	id string,
@@ -100,7 +69,7 @@ func (r *UnsoldNominationRepository) GetByRound(
 		       team_id, round_number, nominated_at
 		FROM unsold_nominations
 		WHERE auction_id = $1 AND round_number = $2
-		ORDER BY nominated_at
+		ORDER BY nominated_at, id
 	`
 
 	rows, err := r.db.Query(ctx, query, auctionID, roundNumber)
@@ -149,7 +118,7 @@ func (r *UnsoldNominationRepository) GetByTeamAndRound(
 		WHERE auction_id = $1
 		  AND team_id = $2
 		  AND round_number = $3
-		ORDER BY nominated_at
+		ORDER BY nominated_at, id
 	`
 
 	rows, err := r.db.Query(ctx, query, auctionID, teamID, roundNumber)

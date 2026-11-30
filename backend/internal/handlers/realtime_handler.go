@@ -283,6 +283,22 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if !pull(false, false) {
 					return
 				}
+			case repository.OpenUnsold, repository.NominateUnsold, repository.LockUnsold:
+				cmdCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+				state, status, detail := executeUnsold(cmdCtx, h.auctions, auctionID, user, message.Type, message.Payload)
+				stop()
+				if status != 200 {
+					if send("ERROR", map[string]any{"command": message.Type, "status": status, "message": detail}, nil, "", time.Now().UTC()) != nil {
+						return
+					}
+					continue
+				}
+				if send("UNSOLD_RESULT", map[string]any{"command": message.Type, "accepted": true, "round": state}, nil, "", time.Now().UTC()) != nil {
+					return
+				}
+				if !pull(false, false) {
+					return
+				}
 			case "BID_PLACE":
 				var req PlaceBidRequest
 				if strictJSON(message.Payload, &req) != nil {
