@@ -65,7 +65,6 @@ func main() {
 	squadService := services.NewSquadService(squadRepo, teamRepo)
 	nominationService := services.NewUnsoldNominationService(nominationRepo)
 	eventService := services.NewAuctionEventService(eventRepo, auctionRepo)
-	mainNominationWorkflowService := services.NewMainNominationWorkflowService(txManager)
 
 	authHandler := handlers.NewAuthHandler(userService, sessionService)
 	authHandler.SetSecureCookies(
@@ -82,7 +81,6 @@ func main() {
 	squadHandler := handlers.NewSquadHandler(squadService, teamService, participantService)
 	nominationHandler := handlers.NewUnsoldNominationHandler(nominationService, auctionService, participantService)
 	eventHandler := handlers.NewAuctionEventHandler(eventService, auctionService, participantService)
-	mainNominationHandler := handlers.NewMainNominationHandler(mainNominationWorkflowService)
 
 	outboxHub := outbox.NewHub()
 	outboxRepo := repository.NewOutboxDispatchRepository(db)
@@ -95,7 +93,7 @@ func main() {
 	realtimeHandler := handlers.NewRealtimeHandler(ctx, repository.NewRealtimeRepository(db), sessionService, bidHandler, auctionService, cfg.FrontendURL)
 	realtimeHandler.SetOutboxHub(outboxHub)
 	participantHandler.SetPresence(realtimeHandler)
-	router := api.NewRouter(cfg.FrontendURL, authHandler, meHandler, roomHandler, participantHandler, teamHandler, playerHandler, roomPlayerHandler, auctionHandler, bidHandler, squadHandler, nominationHandler, mainNominationHandler, eventHandler, sessionService, userService, realtimeHandler)
+	router := api.NewRouter(cfg.FrontendURL, authHandler, meHandler, roomHandler, participantHandler, teamHandler, playerHandler, roomPlayerHandler, auctionHandler, bidHandler, squadHandler, nominationHandler, eventHandler, sessionService, userService, realtimeHandler)
 
 	server := &http.Server{
 		Addr:              ":" + cfg.ServerPort,

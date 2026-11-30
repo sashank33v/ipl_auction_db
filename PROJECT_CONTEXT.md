@@ -1,5 +1,11 @@
 # IPL Auction Arena — Persistent Project Context
 
+### Current checkpoint — Milestone 6F (2026-11-30; cleanup patch, local regression pending)
+
+- Verified source commit `f245908ff86eb559950f236e62efbbeae4b351d6` (6E committed). User-provided local evidence: database concurrency 6/6 fixtures (both final-vote outcomes, 144 duplicate requests); actor backpressure 20/20; live REST/WS 16 retries, p50 33.21 ms, p95 35.48 ms; all 10 live-room integrity checks passed; 3 outbox events published on first attempt, no missing/invalid rows. Actor-only benchmarks 3135/3458/3829 ns/op for 1/4/10 rooms. These are bounded tests, not production capacity.
+- 6F removes unreachable master-player writes at handler/service/repository layers, the obsolete outbox repository/service, and unused manual nomination HTTP wiring only. Engine nomination workflow/service, current dispatcher, all registered routes, SQL schema, assets, auth and auction rules retained. No migrations or dependencies. Documentation in docs/{api,websocket,architecture,database} and docs/FRONTEND_HANDOFF.md; README current contracts take precedence over historical proposals.
+- Run full build, vet, race and disposable regression tests before merging. Production HTTPS, process-kill outbox test, sustained multi-room load, frontend and deployment remain pending. Next: milestone 7 only after local 6F checks. Do not remove local untracked directories/assets automatically.
+
 ### Current checkpoint — Milestone 6E (2026-11-30; test implementation, local verification pending)
 
 - Latest inspected main commit `543bf81a13f6a9d7c5f7b02947ac492357549771` adds live presence admission, matching session checks, replacement connection safety and participant snapshot state. 6C and 6D source present; historical verification notes below are not overwritten. Migrations remain at 000010; no runtime or database schema change in 6E.

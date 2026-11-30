@@ -19,6 +19,18 @@ results.
 
 ------------------------------------------------------------------------
 
+## Current backend handoff (Milestone 6F)
+
+The backend implementation through 6E is the baseline for frontend development. The detailed product requirements below remain useful, but older proposed endpoints, directory layouts and transport descriptions are historical wherever they differ from these current contracts.
+
+- [REST API contract](docs/api/REST.md) — actual registered routes, request bodies and response shapes.
+- [WebSocket contract](docs/websocket/PROTOCOL.md) — live commands, replay, presence and reconnect.
+- [Backend architecture](docs/architecture/BACKEND.md) — responsibilities, transaction boundaries and startup/shutdown.
+- [Database review](docs/database/INTEGRITY.md) — migrations, constraints and read-only query-plan checks.
+- [Frontend handoff](docs/FRONTEND_HANDOFF.md) — screen sequence, state and acceptance gates.
+
+No `/api` prefix, frontend implementation, Redis or Kafka requirement is introduced by 6F. The 543-player master dataset is permanently read-only, including for application admins. Migration version 10 is the current baseline. See PROJECT_CONTEXT.md for actual verification status.
+
 ## Contents
 
 -   [Overview](#overview)
@@ -130,12 +142,7 @@ sale is valid.
 
 ### Admin player-data management
 
--   Provide a separate authenticated admin interface for managing the
-    player dataset.
--   Keep administrative dataset management separate from participant
-    room permissions.
--   Validate imported and edited player records before they are used in
-    new rooms.
+Master player reads are available to authenticated participants; `/admin/players` reads additionally require the database admin permission. No application master-player write endpoints exist. Migration 000009 permanently locks the dataset. Future dataset replacements require a controlled developer migration, not frontend CRUD.
 
 ------------------------------------------------------------------------
 
@@ -256,7 +263,7 @@ The host can:
 -   Shuffle players within a category.
 -   Start the auction.
 -   Pause and resume the auction.
--   Skip the current player.
+-   Cast a Smart Skip vote as a participant (no unilateral host skip).
 -   End the auction.
 -   Start unsold rounds.
 -   Finish unsold rounds.
@@ -462,7 +469,7 @@ live auction platform.
   Team dashboard   Squad, purse, overseas count, player categories
   Unsold round     Nomination controls and mini-auction state
   Results          Final squads, spending, unsold players
-  Admin panel      Authenticated player-data management
+  Admin panel      Read-only player-data inspection (optional)
 
 ### Live auction screen layout
 
@@ -653,121 +660,14 @@ Main-queue MVP implementation (Milestone 3A):
 
 - A server worker checks persisted deadlines at 250 ms intervals. Row locks and rechecks, rather than ticker precision, determine bid/settlement ordering.
 - A three-second transition interval before each automatic reveal (including the first) gives the interface time for result presentation. This is an implementation default, not an extension of the bidding window.
-- Starting the auction automatically schedules the first player; manual nomination HTTP route is superseded. Main pool exhaustion leaves the auction active and idle until host-controlled unsold rounds are implemented.
-- On process startup active auctions enter `RECOVERING` before HTTP starts. `POST /auctions/{auctionID}/recover/resume` is host-only for synchronized MAIN rooms. It preserves the current player and accepted bid and opens a fresh full 15-second (no bid) or 7-second (accepted bid) window because downtime is not bidding time. Exact pre-crash remaining time restoration and multi-instance coordination are future work.
-- Single backend instance only for this MVP. Milestone 4A adds a WebSocket auction stream and serialized bid/timer/recovery commands. Shared outbox fan-out, presence, pause/skip, unsold mini-auctions and final completion remain future milestones.
+- Starting the auction automatically schedules the first player; manual nomination HTTP route is superseded. Main pool exhaustion leaves the auction active and idle for host-controlled unsold rounds or valid completion.
+- On process startup active auctions enter `RECOVERING` before HTTP starts. `POST /auctions/{auctionID}/recover/resume` is host-only for synchronized MAIN or UNSOLD rooms. It preserves the current player and accepted bid and opens a fresh full 15-second (no bid) or 7-second (accepted bid) window because downtime is not bidding time. Exact pre-crash remaining time restoration and multi-instance coordination are future work.
+- Single backend instance only for this MVP. Outbox fan-out, session-bound presence, pause/skip, unsold mini-auctions and final completion are implemented; see the current backend handoff.
 
 
 ## WebSocket protocol
 
-One WebSocket connection is maintained per participant per room.
-
-### Milestone 4A implementation contract
-
-- Endpoint: `GET /ws/auctions/{auctionID}` (WebSocket upgrade). Use existing `ipl_session` cookie, room membership, and the configured frontend Origin for browsers. No-origin non-browser clients still require a valid session. A new connection for the same participant/room replaces the older one.
-- Initial `AUCTION_STATE` contains `auction`, `room_status`, `server_time`, `sequence`, `current_room_player`, `current_player`, `teams`, `squads`, and `last_event`. Derive the countdown from the persisted deadline and server time, not local countdown messages.
-- Send `{"type":"REQUEST_SNAPSHOT"}` to refresh, or `{"type":"BID_PLACE","payload":{"room_player_id":"<uuid>","bid_amount":"2.00","request_id":"<uuid>"}}`. Team identity is resolved on the server. REST bidding remains available. An accepted command yields `BID_RESULT`; persisted `BID_ACCEPTED`, `PLAYER_REVEALED` (mapped from `PLAYER_NOMINATED`), `PLAYER_SOLD`, `PLAYER_UNSOLD` and other committed events have event_id and sequence. Rejected commands yield `BID_REJECTED` without advancing the cursor. Clients apply durable events in sequence, then replace state from the authoritative snapshot; snapshots are not extra durable events.
-- First connection/reconnection receives a fresh snapshot. While connected, poll committed event watermark every 500ms, refresh snapshot at least every 2s (subject to DB/network delays), replay up to 100 contiguous events; on a gap or larger backlog send snapshot instead. Each connection polls independently for this milestone; shared outbox broadcaster is not implemented. No separate purse/squad events yet: values are in the snapshot.
-- Ping every 15s, 40s pong/read deadline, 5s write deadline, 8 KiB message cap, bounded inbound and actor queues. Sessions and membership rechecked; disconnect on errors. No persisted presence updates in this milestone. Host controls use existing REST routes; unsupported socket commands return ERROR.
-- One actor per active auction (one auction per room), created on demand and removed when idle. REST/socket bids, timer transitions and recovery resume share its command stream. Lobby/auction start remain transaction guarded. Single process only; DB locks remain essential. This is an interim transport, not a production-scale fan-out system.
-
-
-### Communication model
-
-``` mermaid
-sequenceDiagram
-    participant C as Participant Browser
-    participant H as WebSocket Gateway
-    participant R as Room Actor
-    participant E as Auction Engine
-    participant DB as PostgreSQL
-
-    C->>H: Connect and authenticate
-    H->>R: Register participant
-    R-->>H: Current snapshot
-    H-->>C: AUCTION_STATE snapshot
-
-    C->>H: BID_PLACE
-    H->>R: Submit bid command
-    R->>E: Validate bid
-    E->>DB: Persist accepted bid and state
-    DB-->>E: Commit success
-    E-->>R: Accepted result
-    R-->>H: Publish room event
-    H-->>C: BID_ACCEPTED / room event
-```
-
-### Event envelope
-
-Every room event should carry enough metadata to identify its room,
-request or event, and ordering position.
-
-Illustrative payload:
-
-``` json
-{
-  "event_id": "unique-event-id",
-  "room_id": "room-id",
-  "sequence": 42,
-  "type": "BID_ACCEPTED",
-  "timestamp": "2026-01-01T12:00:00Z",
-  "payload": {
-    "player_id": "player-id",
-    "team_id": "team-id",
-    "amount": 2.5
-  }
-}
-```
-
-The values above are examples, not production IDs or a fixed final
-schema.
-
-### Client-to-server event categories
-
-  Event                        Purpose
-  ---------------------------- -----------------------------
-  `BID_PLACE`                  Submit a bid
-  `HOST_START_AUCTION`         Start the auction
-  `HOST_PAUSE`                 Pause the auction
-  `HOST_RESUME`                Resume the auction
-  `HOST_SKIP`                  Skip the current player
-  `HOST_END`                   End the auction
-  `REQUEST_SNAPSHOT`           Request authoritative state
-  `UNSOLD_NOMINATE`            Nominate an unsold player
-  `HOST_START_UNSOLD_ROUND`    Start an unsold round
-  `HOST_FINISH_UNSOLD_ROUND`   Finish an unsold round
-
-### Server-to-client event categories
-
-  Event                 Purpose
-  --------------------- ------------------------------------
-  `BID_ACCEPTED`        Confirm an accepted bid
-  `BID_REJECTED`        Explain a rejected bid
-  `PLAYER_REVEALED`     Announce the current player
-  `PLAYER_SOLD`         Confirm a sale
-  `PLAYER_UNSOLD`       Confirm an unsold outcome
-  `AUCTION_STATE`       Send a full authoritative snapshot
-  `AUCTION_PAUSED`      Announce pause
-  `AUCTION_RESUMED`     Announce resume
-  `SQUAD_UPDATED`       Update team squad information
-  `PURSE_UPDATED`       Update purse information
-  `AUCTION_COMPLETED`   Announce completion
-
-Event names and payloads should be finalized in the API/WebSocket
-contract before implementation. The categories above describe the agreed
-behavior.
-
-### Ordering and missed events
-
--   Every room event has a monotonically increasing sequence number.
--   The server broadcasts accepted events to connected participants.
--   On reconnect, the participant receives a complete state snapshot
-    before live updates resume.
--   If a client detects a sequence gap, it requests a fresh snapshot.
--   Every bid request receives an explicit accepted or rejected
-    response.
--   Bid requests use unique IDs. Duplicate requests are processed once
-    and return the original result.
+The current wire contract is [docs/websocket/PROTOCOL.md](docs/websocket/PROTOCOL.md). Connect through `/ws/auctions/{auctionID}` using the `ipl_session` cookie. A fresh authoritative snapshot is sent on connection/reconnection. The outbox worker wakes auction-specific subscribers; 500 ms polling remains a fallback. Up to 100 contiguous events are replayed, otherwise a full snapshot replaces local state. Presence is process-local and session-bound; REST live commands require a matching active socket. The frontend must not send client-controlled presence updates. Purse and squad values come from snapshots, not separate update messages.
 
 ## Persistence and transaction safety
 
@@ -856,7 +756,7 @@ If the transaction fails:
 -   Never trust client-supplied purse, squad, player status, timer, or
     sale state.
 -   Validate bid amount and all squad constraints in the backend.
--   Protect admin routes with separate authentication and authorization.
+-   Protect admin read routes with an authenticated session and live database admin authorization. No master-player writes are exposed.
 -   Keep secrets and database credentials in environment variables.
 -   Use HTTPS/WSS in production.
 -   Apply request limits and sensible connection limits.
@@ -864,25 +764,7 @@ If the transaction fails:
 
 ## API design
 
-The following is the proposed REST API surface. Request and response
-schemas, status codes, and authorization details must be specified in
-the API contract before implementation.
-
-  Method   Endpoint                           Purpose
-  -------- ---------------------------------- -------------------------
-  `POST`   `/api/rooms`                       Create a room
-  `POST`   `/api/rooms/{code}/join`           Join a room
-  `GET`    `/api/rooms/{code}`                Get room details
-  `GET`    `/api/rooms/{code}/participants`   List participants
-  `POST`   `/api/rooms/{code}/teams`          Select a franchise
-  `POST`   `/api/rooms/{code}/start`          Host starts the auction
-  `GET`    `/api/rooms/{code}/auction`        Get auction state
-  `GET`    `/api/rooms/{code}/players`        Get room player pool
-  `GET`    `/api/rooms/{code}/results`        Get final results
-  `GET`    `/api/health`                      Health check
-
-Bidding and live auction controls use WebSocket events. REST endpoints
-must not create a second, competing path for authoritative live bidding.
+The implemented REST paths (no `/api` prefix) are listed in [docs/api/REST.md](docs/api/REST.md). REST and WebSocket bid/control paths share transaction-backed services and the room actor. The frontend uses cookies rather than bearer tokens. Start and recovery resume use REST; live controls require the matching socket where indicated in the contract.
 
 ## Project structure
 
@@ -981,101 +863,20 @@ API and WebSocket contracts are agreed.
 
 ## Local development setup
 
-### Prerequisites
+Use Go 1.26 (see `go.mod`), PostgreSQL 17-compatible schema, Git and the existing migration runner. Node/npm will be needed for milestone 7; frontend files and Compose infrastructure are not yet present.
 
-Install the following before starting development:
-
--   Go (version selected and pinned by the repository).
--   Node.js LTS and npm.
--   PostgreSQL.
--   Git.
--   Docker and Docker Compose (recommended for local infrastructure).
-
-### Clone the repository
-
-``` bash
-git clone <repository-url>
-cd ipl-auction-arena
-```
-
-### Configure the backend
-
-``` bash
+```bash
 cd backend
-cp .env.example .env
+test -e .env || cp .env.example .env  # preserve existing credentials
+# Fill in DATABASE_URL; ensure the DB is migrated through 000010 and seeded.
+go run ./cmd/server/
 ```
 
-Fill in the local PostgreSQL connection details and other required
-environment values.
-
-### Configure the frontend
-
-``` bash
-cd ../frontend
-npm install
-```
-
-### Start local infrastructure
-
-If the project uses the provided Docker Compose configuration:
-
-``` bash
-docker compose up -d
-```
-
-### Run database migrations
-
-Use the migration command selected by the project. The migration tool
-and exact command should be documented when the migration setup is
-implemented.
-
-### Start the backend
-
-``` bash
-cd backend
-go run ./cmd/server
-```
-
-### Start the frontend
-
-In another terminal:
-
-``` bash
-cd frontend
-npm run dev
-```
-
-Open the local frontend URL printed by the development server.
-
-> These are the intended development steps. Exact scripts, migration
-> commands, port numbers, and environment variable names must match the
-> implemented repository configuration.
+Check `GET /health`. It is liveness, not database readiness. A fresh database must be populated with the approved master pool before applying the permanent lock migration 000009. Do not disable that lock on a working database. Use the existing version-tracked migration workflow; do not manually reset `schema_migrations`.
 
 ## Environment configuration
 
-Keep secrets out of source control. The following names are illustrative
-and should be finalized with the implementation.
-
-### Backend
-
-``` env
-APP_ENV=development
-HTTP_ADDR=:8080
-DATABASE_URL=postgres://USER:PASSWORD@localhost:5432/ipl_auction_arena?sslmode=disable
-SESSION_SECRET=replace-with-a-long-random-secret
-FRONTEND_ORIGIN=http://localhost:3000
-REDIS_URL=
-```
-
-### Frontend
-
-``` env
-NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
-NEXT_PUBLIC_WS_BASE_URL=ws://localhost:8080
-```
-
-Never commit real credentials, production connection strings, or session
-secrets.
+Actual backend keys (see `backend/internal/config/config.go`): `SERVER_PORT` (default 8000, local project commonly 8888), `DATABASE_URL` (required), `APP_ENV` (default development), `FRONTEND_URL` (default `http://localhost:3000`). `PLAYER_ASSET_DIR` optionally overrides the local photo directory. The server currently loads `.env` in its working directory; exported values take precedence. `APP_ENV=production` enables Secure cookies. Use HTTPS/WSS in production. Keep actual secrets and player assets out of Git. No `SESSION_SECRET`, `HTTP_ADDR`, `REDIS_URL` or `FRONTEND_ORIGIN` is consumed by the current implementation.
 
 ## Database migrations and seed data
 
@@ -1228,7 +1029,7 @@ The production deployment consists of:
 -   Reconnection and snapshot recovery.
 -   Persistence and restart recovery.
 -   Final squad and results views.
--   Authenticated admin player-data management.
+-   Authenticated admin read-only player-data inspection.
 -   Polished responsive UI with purposeful animations.
 
 ### Not required for MVP
@@ -1293,12 +1094,16 @@ project.
 **IPL Auction Arena --- Private rooms. Live bidding. One authoritative
 auction.**
 
-## Milestone 5A — Host pause and resume (MAIN round)
+## Historical milestone notes (5A–5E)
+
+These notes describe earlier checkpoints, not the current wire contract. In particular, 6A changes skip and bid rules, 6B locks the master dataset, 6C adds the outbox worker, and 6D requires live presence for auction REST commands. Older cookie-only smoke scripts must be adapted; do not run them against the working database.
+
+### Milestone 5A — Host pause and resume (MAIN round)
 
 - Host-only `POST /auctions/{auctionID}/pause` and `POST /auctions/{auctionID}/resume` return the updated auction. No request body is needed. Socket commands `{"type":"HOST_PAUSE"}` and `{"type":"HOST_RESUME"}` use the same service; optional empty payload, `CONTROL_RESULT` on success, `ERROR` with HTTP-style status on failure.
 - Commands require authenticated room host membership, IN_PROGRESS room and MAIN round; pause requires ACTIVE and resume requires PAUSED. Non-host gets 403, wrong state or expired current deadline gets 409, missing auction 404, invalid UUID 400, unavailable actor 503. Recovery still uses `/recover/resume`.
 - While paused the persisted `paused_at` freezes the clock: remaining = `timer_deadline_at - paused_at`, not deadline minus current server time. No new bids or timer transitions while PAUSED; exact replay of an already accepted bid remains idempotent. Resume shifts both timer timestamps by elapsed pause duration, preserving the current player and leading bid. Idle resume starts a fresh 3-second transition interval. Intentional PAUSED survives restart; ACTIVE still enters RECOVERING. Explicit pause only, no automatic host-disconnect pause.
-- Committed `AUCTION_PAUSED` and `AUCTION_RESUMED` events/outbox rows use reason `host_control`; existing WebSocket polling broadcasts them and the authoritative snapshot. Host REST authentication does not require a simultaneous WebSocket connection; presence enforcement remains deferred.
+- Committed `AUCTION_PAUSED` and `AUCTION_RESUMED` events/outbox rows use reason `host_control`; existing WebSocket polling broadcasts them and the authoritative snapshot. Historical 5A behavior: current 6D+ REST controls require a matching WebSocket session.
 - Run `BASE="$BASE" AUCTION_ID="$AUCTION_ID" TEST_DIR="$TEST_DIR" bash scripts/smoke_host_controls.sh no-bid` (or `with-bid`, which places a real test bid). Use a test auction with no competing bidders and existing test session cookie jars. Keep observer sockets connected to verify both control events. The script checks rejected non-host control, paused bids, unchanged state for 17 seconds and exact remaining time on resume. If interrupted, the auction may remain paused; inspect and resume explicitly. No migration/dependency changes.
 
 ### Milestone 5C — Unsold nomination collection

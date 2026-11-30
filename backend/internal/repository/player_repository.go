@@ -26,34 +26,6 @@ func NewPlayerRepository(db DBTX) *PlayerRepository {
 	return &PlayerRepository{db: db}
 }
 
-func (r *PlayerRepository) Create(ctx context.Context, player *Player) error {
-	query := `
-		INSERT INTO players (
-			full_name, country, role, is_overseas,
-			base_price, profile_image_url
-		)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id, is_active
-	`
-
-	err := r.db.QueryRow(
-		ctx,
-		query,
-		player.FullName,
-		player.Country,
-		player.Role,
-		player.IsOverseas,
-		player.BasePrice,
-		player.ProfileImageURL,
-	).Scan(&player.ID, &player.IsActive)
-
-	if err != nil {
-		return fmt.Errorf("failed to create player: %w", err)
-	}
-
-	return nil
-}
-
 func (r *PlayerRepository) GetByID(ctx context.Context, id string) (*Player, error) {
 	query := `
 		SELECT id, full_name, country, role, is_overseas,
@@ -121,60 +93,4 @@ func (r *PlayerRepository) GetAll(ctx context.Context) ([]Player, error) {
 	}
 
 	return players, nil
-}
-
-func (r *PlayerRepository) Update(ctx context.Context, player *Player) error {
-	query := `
-		UPDATE players
-		SET full_name = $1,
-		    country = $2,
-		    role = $3,
-		    is_overseas = $4,
-		    base_price = $5,
-		    profile_image_url = $6,
-		    updated_at = NOW()
-		WHERE id = $7 AND is_active = TRUE
-	`
-
-	tag, err := r.db.Exec(
-		ctx,
-		query,
-		player.FullName,
-		player.Country,
-		player.Role,
-		player.IsOverseas,
-		player.BasePrice,
-		player.ProfileImageURL,
-		player.ID,
-	)
-
-	if err != nil {
-		return fmt.Errorf("failed to update player: %w", err)
-	}
-
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
-	}
-
-	return nil
-}
-
-func (r *PlayerRepository) Delete(ctx context.Context, id string) error {
-	query := `
-		UPDATE players
-		SET is_active = FALSE,
-		    updated_at = NOW()
-		WHERE id = $1 AND is_active = TRUE
-	`
-
-	tag, err := r.db.Exec(ctx, query, id)
-	if err != nil {
-		return fmt.Errorf("failed to deactivate player: %w", err)
-	}
-
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
-	}
-
-	return nil
 }
