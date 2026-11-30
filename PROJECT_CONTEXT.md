@@ -390,3 +390,46 @@ Apply migration 000007 before starting the server. After locking the round, host
 
 Next: Milestone 6B — Authentication, API Security
 and Master Data Protection.
+
+## Milestone 6B — Authentication and Security
+
+Implemented:
+- REST browser-origin protection.
+- Production secure session cookies.
+- HTTP header and idle timeouts.
+- Login rate limit: 10 requests/minute/IP.
+- Registration rate limit: 5 requests/minute/IP.
+- Strict authentication JSON validation.
+- Idempotent logout and session revocation.
+- Cross-room authorization verification.
+- Host-only auction command verification.
+- Permanent master dataset write protection.
+- Removed all master player write endpoints.
+- Administrators cannot modify the master dataset.
+- Approved 543-player auction pool preserved.
+
+Database:
+- Migration 8: live-auction master protection.
+- Migration 9: permanent master dataset lock.
+- Schema migration version: 9, dirty=false.
+
+Verified:
+- Login rate limiting.
+- Cross-room and host authorization.
+- Session revocation and repeated logout.
+- Database INSERT, UPDATE and DELETE protection.
+- Normal player API reads: HTTP 200.
+- Normal player API writes: HTTP 405.
+- Migration 8 isolated concurrency test passed.
+
+Remaining regression coverage:
+- Migration 9 isolated idle-state lock.
+- Administrator route removal smoke test.
+- Production HTTPS cookie verification.
+- Registration rate limit and strict JSON live tests.
+
+Deployment:
+- Seed approved dataset before migration 9.
+- Dataset upgrades require controlled developer migrations.
+
+Next: Milestone 6C — Transactional Outbox.

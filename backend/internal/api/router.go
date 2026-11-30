@@ -17,6 +17,7 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 
 	r.Use(chimiddleware.RequestID)
 	r.Use(appmiddleware.CORS(frontendURL))
+	r.Use(appmiddleware.WriteOrigin(frontendURL))
 	r.Use(appmiddleware.Logger)
 	r.Use(appmiddleware.Recovery)
 
@@ -32,8 +33,10 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 
 	r.Route("/auth", func(r chi.Router) {
 		r.Use(chimiddleware.Timeout(30 * time.Second))
-		r.Post("/register", authHandler.Register)
-		r.Post("/login", authHandler.Login)
+		r.With(appmiddleware.AuthRateLimit(5, time.Minute)).
+			Post("/register", authHandler.Register)
+		r.With(appmiddleware.AuthRateLimit(10, time.Minute)).
+			Post("/login", authHandler.Login)
 		r.Post("/logout", authHandler.Logout)
 	})
 
@@ -97,19 +100,13 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 		r.Route("/players", func(r chi.Router) {
 			r.Get("/", playerHandler.GetAllPlayers)
 			r.Get("/{id}", playerHandler.GetPlayerByID)
-			// Legacy write routes are retained for compatibility, but require admin permission.
-			r.With(appmiddleware.AdminOnly(userService.IsAdmin)).Post("/", playerHandler.CreatePlayer)
-			r.With(appmiddleware.AdminOnly(userService.IsAdmin)).Put("/{id}", playerHandler.UpdatePlayer)
-			r.With(appmiddleware.AdminOnly(userService.IsAdmin)).Delete("/{id}", playerHandler.DeletePlayer)
+			// Master player dataset is read-only for all application users.
 		})
 
 		r.Route("/admin/players", func(r chi.Router) {
 			r.Use(appmiddleware.AdminOnly(userService.IsAdmin))
-			r.Post("/", playerHandler.CreatePlayer)
 			r.Get("/", playerHandler.GetAllPlayers)
 			r.Get("/{id}", playerHandler.GetPlayerByID)
-			r.Put("/{id}", playerHandler.UpdatePlayer)
-			r.Delete("/{id}", playerHandler.DeletePlayer)
 		})
 
 		r.Route("/room-players", func(r chi.Router) {

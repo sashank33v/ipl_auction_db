@@ -2,6 +2,9 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgconn"
 	"log"
 	"net/http"
 	"strings"
@@ -10,6 +13,11 @@ import (
 	"github.com/sashank33v/ipl_auction_db/backend/internal/repository"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/services"
 )
+
+func isMasterPoolLocked(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "P7501"
+}
 
 type PlayerHandler struct {
 	playerService *services.PlayerService
@@ -53,6 +61,13 @@ func (h *PlayerHandler) CreatePlayer(
 	}
 
 	if err := h.playerService.CreatePlayer(r.Context(), player); err != nil {
+		if isMasterPoolLocked(err) {
+			http.Error(w,
+				"Master player data is locked during active auctions",
+				http.StatusConflict)
+			return
+		}
+
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -145,6 +160,13 @@ func (h *PlayerHandler) UpdatePlayer(
 	}
 
 	if err := h.playerService.UpdatePlayer(r.Context(), player); err != nil {
+		if isMasterPoolLocked(err) {
+			http.Error(w,
+				"Master player data is locked during active auctions",
+				http.StatusConflict)
+			return
+		}
+
 		if strings.Contains(err.Error(), "not found") {
 			http.Error(w, "Player not found", http.StatusNotFound)
 			return
@@ -172,6 +194,13 @@ func (h *PlayerHandler) DeletePlayer(
 	}
 
 	if err := h.playerService.DeletePlayer(r.Context(), playerID); err != nil {
+		if isMasterPoolLocked(err) {
+			http.Error(w,
+				"Master player data is locked during active auctions",
+				http.StatusConflict)
+			return
+		}
+
 		if strings.Contains(err.Error(), "not found") {
 			http.Error(w, "Player not found", http.StatusNotFound)
 			return

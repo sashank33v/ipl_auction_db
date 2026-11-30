@@ -133,3 +133,9 @@ func (s *SessionService) RevokeSession(
 
 	return nil
 }
+
+func (s *SessionService) RevokeByTokenHash(
+	ctx context.Context, tokenHash string,
+) error {
+	return s.sessionRepo.RevokeByTokenHash(ctx, tokenHash)
+}

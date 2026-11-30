@@ -179,3 +179,15 @@ func (r *SessionRepository) Revoke(
 
 	return nil
 }
+
+func (r *SessionRepository) RevokeByTokenHash(
+	ctx context.Context, tokenHash string,
+) error {
+	_, err := r.db.Exec(ctx, `
+        UPDATE sessions
+        SET revoked_at = NOW()
+        WHERE token_hash = $1 AND revoked_at IS NULL
+    `, tokenHash)
+
+	return err
+}

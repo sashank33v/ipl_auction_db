@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -66,6 +67,9 @@ func main() {
 	mainNominationWorkflowService := services.NewMainNominationWorkflowService(txManager)
 
 	authHandler := handlers.NewAuthHandler(userService, sessionService)
+	authHandler.SetSecureCookies(
+		strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "production"),
+	)
 	meHandler := handlers.NewMeHandler(userService)
 	roomHandler := handlers.NewRoomHandler(roomService)
 	participantHandler := handlers.NewRoomParticipantHandler(participantService)
@@ -83,8 +87,11 @@ func main() {
 	router := api.NewRouter(cfg.FrontendURL, authHandler, meHandler, roomHandler, participantHandler, teamHandler, playerHandler, roomPlayerHandler, auctionHandler, bidHandler, squadHandler, nominationHandler, mainNominationHandler, eventHandler, sessionService, userService, realtimeHandler)
 
 	server := &http.Server{
-		Addr:    ":" + cfg.ServerPort,
-		Handler: router,
+		Addr:              ":" + cfg.ServerPort,
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 	engine := services.NewAuctionEngineService(txManager, repository.NewAuctionEngineRepository(db))
 	engine.SetCommandManager(actors)
