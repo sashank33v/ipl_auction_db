@@ -13,6 +13,7 @@ type RoomPlayer struct {
 	RoomID          string    `json:"room_id"`
 	PlayerID        string    `json:"player_id"`
 	FullName        string    `json:"full_name"`
+	ProfileImageURL string    `json:"profile_image_url"`
 	AuctionCategory string    `json:"auction_category"`
 	AuctionSequence *int      `json:"auction_sequence"`
 	BasePrice       string    `json:"base_price"`
@@ -80,7 +81,7 @@ func (r *RoomPlayerRepository) GetByID(
 ) (*RoomPlayer, error) {
 	query := `
 		SELECT rp.id, rp.room_id, rp.player_id, rp.base_price,
-		       rp.status, rp.created_at, rp.updated_at, p.full_name, COALESCE(p.auction_category,''), rp.auction_sequence
+		       rp.status, rp.created_at, rp.updated_at, p.full_name, COALESCE(p.auction_category,''), rp.auction_sequence, COALESCE(p.profile_image_url, '')
 		FROM room_players rp JOIN players p ON p.id=rp.player_id
 		WHERE rp.id = $1
 	`
@@ -98,6 +99,7 @@ func (r *RoomPlayerRepository) GetByID(
 		&player.FullName,
 		&player.AuctionCategory,
 		&player.AuctionSequence,
+		&player.ProfileImageURL,
 	)
 
 	if err != nil {
@@ -117,7 +119,7 @@ func (r *RoomPlayerRepository) GetByRoomAndPlayer(
 ) (*RoomPlayer, error) {
 	query := `
 		SELECT rp.id, rp.room_id, rp.player_id, rp.base_price,
-		       rp.status, rp.created_at, rp.updated_at, p.full_name, COALESCE(p.auction_category,''), rp.auction_sequence
+		       rp.status, rp.created_at, rp.updated_at, p.full_name, COALESCE(p.auction_category,''), rp.auction_sequence, COALESCE(p.profile_image_url, '')
 		FROM room_players rp JOIN players p ON p.id=rp.player_id
 		WHERE rp.room_id = $1 AND rp.player_id = $2
 	`
@@ -135,6 +137,7 @@ func (r *RoomPlayerRepository) GetByRoomAndPlayer(
 		&player.FullName,
 		&player.AuctionCategory,
 		&player.AuctionSequence,
+		&player.ProfileImageURL,
 	)
 
 	if err != nil {
@@ -160,7 +163,7 @@ func (r *RoomPlayerRepository) GetByRoom(
     rp.base_price,
     rp.status,
     rp.created_at,
-    rp.updated_at, COALESCE(p.auction_category, ''), rp.auction_sequence
+    rp.updated_at, COALESCE(p.auction_category, ''), rp.auction_sequence, COALESCE(p.profile_image_url, '')
 FROM room_players rp
 JOIN players p ON p.id = rp.player_id
 WHERE rp.room_id = $1
@@ -184,7 +187,7 @@ func (r *RoomPlayerRepository) GetByRoomAndStatus(
     rp.base_price,
     rp.status,
     rp.created_at,
-    rp.updated_at, COALESCE(p.auction_category, ''), rp.auction_sequence
+    rp.updated_at, COALESCE(p.auction_category, ''), rp.auction_sequence, COALESCE(p.profile_image_url, '')
 FROM room_players rp
 JOIN players p ON p.id = rp.player_id
 WHERE rp.room_id = $1 AND rp.status = $2
@@ -221,6 +224,7 @@ func (r *RoomPlayerRepository) getPlayers(
 			&player.UpdatedAt,
 			&player.AuctionCategory,
 			&player.AuctionSequence,
+			&player.ProfileImageURL,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan room player: %w", err)

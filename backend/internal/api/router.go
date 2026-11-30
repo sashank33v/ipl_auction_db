@@ -20,6 +20,11 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 	r.Use(appmiddleware.Logger)
 	r.Use(appmiddleware.Recovery)
 
+	// Player portraits are public static assets; no session is required.
+	photoHandler := playerPhotoHandler(playerPhotoDirectory())
+	r.Get("/assets/players/{filename}", photoHandler)
+	r.Head("/assets/players/{filename}", photoHandler)
+
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"healthy"}`))
