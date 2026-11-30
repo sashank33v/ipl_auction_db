@@ -2,57 +2,48 @@ package services
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
-
-	"github.com/sashank33v/ipl_auction_db/backend/internal/database"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/repository"
 )
 
-type AuctionCompletionService struct {
-	txManager *database.TransactionManager
-}
-
-func NewAuctionCompletionService(
-	txManager *database.TransactionManager,
-) *AuctionCompletionService {
-	return &AuctionCompletionService{
-		txManager: txManager,
+func (s *AuctionService) CompleteAuction(ctx context.Context, id, user string) (*repository.AuctionCompletionResult, error) {
+	if s.txManager == nil {
+		return nil, errors.New("transaction manager not configured")
 	}
-}
-
-func (s *AuctionCompletionService) CompleteAuction(
-	ctx context.Context,
-	params repository.CompleteAuctionParams,
-) (*repository.AuctionCompletionResult, error) {
 	var result *repository.AuctionCompletionResult
-
-	err := s.txManager.WithinTransaction(
-		ctx,
-		func(tx pgx.Tx) error {
-			completionRepo :=
-				repository.NewAuctionCompletionRepository(tx)
-
-			completionResult, err := completionRepo.CompleteAuction(
-				ctx,
-				params,
-			)
-			if err != nil {
-				return err
-			}
-
-			result = completionResult
-			return nil
-		},
-	)
-
-	if err != nil {
-		return nil, fmt.Errorf(
-			"complete auction workflow: %w",
-			err,
-		)
+	run := func(ctx context.Context) error {
+		return s.txManager.WithinTransaction(ctx, func(tx pgx.Tx) error {
+			var err error
+			result, err = repository.NewAuctionCompletionRepository(tx).CompleteAuction(ctx, repository.CompleteAuctionParams{AuctionID: id, UserID: user})
+			return err
+		})
 	}
-
+	var err error
+	if s.actors != nil {
+		err = s.actors.Do(ctx, strings.ToLower(id), run)
+	} else {
+		err = run(ctx)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+func (s *AuctionService) AuctionResults(ctx context.Context, id, user string) (*repository.AuctionCompletionResult, error) {
+	if s.txManager == nil {
+		return nil, errors.New("transaction manager not configured")
+	}
+	var result *repository.AuctionCompletionResult
+	err := s.txManager.WithinTransaction(ctx, func(tx pgx.Tx) error {
+		var err error
+		result, err = repository.NewAuctionCompletionRepository(tx).Results(ctx, id, user)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
 	return result, nil
 }

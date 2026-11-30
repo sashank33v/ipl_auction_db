@@ -256,6 +256,22 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if !pull(true, true) {
 					return
 				}
+			case "HOST_END":
+				cmdCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+				result, status, detail := executeCompletion(cmdCtx, h.auctions, auctionID, user, message.Payload)
+				stop()
+				if status != 200 {
+					if send("ERROR", map[string]any{"command": message.Type, "status": status, "message": detail}, nil, "", time.Now().UTC()) != nil {
+						return
+					}
+					continue
+				}
+				if send("COMPLETION_RESULT", result, nil, "", time.Now().UTC()) != nil {
+					return
+				}
+				if !pull(false, false) {
+					return
+				}
 			case "HOST_PAUSE", "HOST_RESUME":
 				// Controls have no client-supplied identity, state or timer.
 				if len(message.Payload) != 0 {

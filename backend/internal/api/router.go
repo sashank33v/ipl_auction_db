@@ -153,6 +153,8 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 			)
 			// Main queue nominations are now server-driven.
 			r.Post("/{auctionID}/recover/resume", auctionHandler.ResumeRecoveredAuction)
+			r.Post("/{auctionID}/complete", auctionHandler.CompleteAuction)
+			r.Get("/{auctionID}/results", auctionHandler.AuctionResults)
 			r.Post("/{auctionID}/pause", auctionHandler.PauseAuction)
 			r.Post("/{auctionID}/resume", auctionHandler.ResumeAuction)
 		})
