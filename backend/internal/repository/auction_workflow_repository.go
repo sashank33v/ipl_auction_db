@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/auction"
 )
 
 type AuctionWorkflowRepository struct {
@@ -71,7 +72,6 @@ func (r *AuctionWorkflowRepository) AcceptBid(
 		currentPlayerID *string
 		currentBid      *string
 		deadlineOpen    bool
-		minIncrement    string
 		minSquadSize    int
 		maxSquadSize    int
 		maxOverseas     int
@@ -84,7 +84,6 @@ func (r *AuctionWorkflowRepository) AcceptBid(
 			a.status,
 			a.current_player_id,
 			a.current_bid,
-			r.min_bid_increment,
 			r.min_squad_size,
 			r.max_squad_size,
 			r.max_overseas_players
@@ -97,7 +96,6 @@ func (r *AuctionWorkflowRepository) AcceptBid(
 		&auctionStatus,
 		&currentPlayerID,
 		&currentBid,
-		&minIncrement,
 		&minSquadSize,
 		&maxSquadSize,
 		&maxOverseas,
@@ -237,7 +235,11 @@ func (r *AuctionWorkflowRepository) AcceptBid(
 		return nil, errors.New("team overseas player limit reached")
 	}
 
-	// Validate bid amount.
+	// Validate bid amount using the authoritative locked current bid.
+	minimum, _, err := auction.BidLimits(playerBasePrice, currentBid)
+	if err != nil {
+		return nil, fmt.Errorf("calculate minimum bid: %w", err)
+	}
 	var amountOK bool
 
 	if currentBid == nil {
@@ -247,18 +249,17 @@ func (r *AuctionWorkflowRepository) AcceptBid(
 				AND $1::numeric <= $3::numeric
 		`,
 			params.BidAmount,
-			playerBasePrice,
+			minimum,
 			purse,
 		).Scan(&amountOK)
 	} else {
 		err = tx.QueryRow(ctx, `
 			SELECT
-				$1::numeric >= $2::numeric + $3::numeric
-				AND $1::numeric <= $4::numeric
+				$1::numeric >= $2::numeric
+				AND $1::numeric <= $3::numeric
 		`,
 			params.BidAmount,
-			*currentBid,
-			minIncrement,
+			minimum,
 			purse,
 		).Scan(&amountOK)
 	}

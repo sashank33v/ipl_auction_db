@@ -152,7 +152,7 @@ as the source of truth for implementation.
   Minimum squad size               18 players
   Maximum squad size               25 players
   Maximum overseas players                  8
-  Minimum bid increment              ₹0.10 Cr
+  Minimum bid increment              ₹0.05 / ₹0.10 / ₹0.25 Cr
 
 The backend must validate affordability and squad constraints before
 accepting a bid. It must also apply dynamic purse protection so a team
@@ -175,7 +175,7 @@ complete the minimum 18-player squad.
 ### Opening bid and bid validation
 
 -   The opening bid starts at the player's base price.
--   A subsequent bid must satisfy the minimum increment.
+-   The opening bid must equal the base price. Subsequent bids must be at least the current accepted bid plus its tier increment: below ₹1 Cr +₹0.05 Cr; ₹1 Cr to below ₹5 Cr +₹0.10 Cr; ₹5 Cr and above +₹0.25 Cr. Custom jumps above the minimum are allowed, with at most two decimal places in crores. Both MAIN and UNSOLD rounds use this policy.
 -   The bid must be affordable for the participant's team.
 -   The team must have room under the maximum squad size.
 -   The team must remain within the overseas-player limit.
@@ -1319,3 +1319,7 @@ Local smoke gate: `ALLOW_TEST_FIXTURE=1 BASE="$BASE" TEST_DIR="$TEST_DIR" DB_NAM
 ### Milestone 5D — Unsold mini-auctions (implementation; verification pending)
 
 Apply migration 000007 before starting the server. After locking the round, host POST `/auctions/{auctionID}/unsold/start` (empty body) or WS `HOST_START_UNSOLD_AUCTION` starts a durable queue in first-nomination timestamp/player UUID order. All franchises may bid (user-approved replacement of the original restricted-bidder rule). No automatic award for single nominators. Existing base prices, fixed 0.10 Cr minimum increment, reserve and 15/7 second timers remain; dynamic increments are deferred until 5D passes. Queue entries persist reveal and outcome; round phases NOMINATING → LOCKED → RUNNING → COMPLETED. Empty locked pool completes without reveals. Worker uses the existing actor and atomic sale/unsold path. Host may pause/resume RUNNING and recover after restart; recovery uses existing full fresh timer semantics. Another round may open only after prior completion and remaining UNSOLD players; completion of the entire auction remains 5E. New durable events UNSOLD_AUCTION_STARTED and UNSOLD_ROUND_COMPLETED; snapshot round queue exposes order and outcome. Earlier milestone notes are historical. Full compile and live test must be performed locally; existing test integration requires disposable migrated DB, not working DB.
+
+### Dynamic bid increments (after 5D)
+
+The above dynamic policy supersedes earlier fixed-increment notes. `rooms.min_bid_increment` and the room-create field remain legacy compatibility values (0.10), not the live bid-validation rule. No schema change. `AUCTION_STATE` exposes `minimum_next_bid` and `bid_increment` as exact decimal strings in crores when a player is current, otherwise null. Opening minimum equals base price; the displayed increment is the tier at that base price. These are price limits only, not permission to bid while paused or unaffordable. The existing authenticated REST and WebSocket bid path enforces the rule under the auction row lock. Existing accepted bids and histories are unchanged.

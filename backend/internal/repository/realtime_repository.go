@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/auction"
 )
 
 var ErrRealtimeForbidden = errors.New("auction not found or membership required")
@@ -14,6 +15,8 @@ var ErrRealtimeForbidden = errors.New("auction not found or membership required"
 // LiveSnapshot is captured with its event high-water mark in one repeatable
 // read transaction, so it cannot combine states from different commits.
 type LiveSnapshot struct {
+	MinimumNextBid    *string           `json:"minimum_next_bid"`
+	BidIncrement      *string           `json:"bid_increment"`
 	Auction           *Auction          `json:"auction"`
 	RoomStatus        string            `json:"room_status"`
 	ServerTime        time.Time         `json:"server_time"`
@@ -82,6 +85,12 @@ func (r *RealtimeRepository) Pull(ctx context.Context, auctionID, userID string,
 		if s.CurrentRoomPlayer == nil {
 			return nil, nil, errors.New("current room player missing")
 		}
+		minimum, increment, err := auction.BidLimits(s.CurrentRoomPlayer.BasePrice, a.CurrentBid)
+		if err != nil {
+			return nil, nil, err
+		}
+		s.MinimumNextBid = &minimum
+		s.BidIncrement = &increment
 		s.CurrentPlayer, err = NewPlayerRepository(tx).GetByID(ctx, s.CurrentRoomPlayer.PlayerID)
 		if err != nil {
 			return nil, nil, err
