@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"errors"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/observability"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -44,6 +46,7 @@ func (r *RealtimeRepository) SocketAuthorized(
 	auctionID, userID, tokenHash string,
 ) (bool, error) {
 	var allowed bool
+	obsStart := time.Now()
 
 	err := r.pool.QueryRow(ctx, `
         SELECT EXISTS (
@@ -59,5 +62,6 @@ func (r *RealtimeRepository) SocketAuthorized(
         )
     `, auctionID, userID, tokenHash).Scan(&allowed)
 
+	observability.ObserveSocketAuth(obsStart, allowed, err != nil)
 	return allowed, err
 }

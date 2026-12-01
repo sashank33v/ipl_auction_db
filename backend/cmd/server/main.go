@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/observability"
 	"log"
 	"net/http"
 	"os"
@@ -35,6 +36,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	observability.Start(ctx, db)
 	actors := rooms.NewManager(ctx)
 	txManager := database.NewTransactionManager(db)
 	bidWorkflowService := services.NewBidWorkflowService(txManager)

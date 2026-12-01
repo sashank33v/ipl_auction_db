@@ -2,6 +2,7 @@ package rooms
 
 import (
 	"context"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/observability"
 	"sync"
 )
 
@@ -19,7 +20,9 @@ func NewManager(ctx context.Context) *Manager {
 	return &Manager{ctx: ctx, actors: make(map[string]*actor)}
 }
 
-func (m *Manager) Do(ctx context.Context, key string, fn func(context.Context) error) error {
+func (m *Manager) Do(ctx context.Context, key string, fn func(context.Context) error) (obsErr error) {
+	obsStart := observability.BeginActor()
+	defer func() { observability.EndActor(obsStart, obsErr == ErrBusy, obsErr != nil) }()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

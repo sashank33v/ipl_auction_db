@@ -1,0 +1,16 @@
+apiVersion: 1
+datasources:
+  - name: Arena Prometheus
+    uid: arena-prom
+    type: prometheus
+    access: proxy
+    url: http://127.0.0.1:19090
+    isDefault: true
+    editable: false
+    jsonData: {timeInterval: 5s}
+  - name: Arena Loki
+    uid: arena-loki
+    type: loki
+    access: proxy
+    url: http://127.0.0.1:13100
+    editable: false

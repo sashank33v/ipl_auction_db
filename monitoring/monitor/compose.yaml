@@ -1,0 +1,45 @@
+# Linux host network: all listeners explicitly bind loopback. Not a production deployment.
+services:
+  prometheus:
+    image: ${ARENA_PROM_IMAGE:-prom/prometheus:v3.5.0}
+    network_mode: host
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=7d", "--storage.tsdb.retention.size=1GB", "--web.listen-address=127.0.0.1:19090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prom-data:/prometheus
+  grafana:
+    image: ${ARENA_GRAFANA_IMAGE:-grafana/grafana:12.1.1}
+    network_mode: host
+    environment:
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: '13000'
+      GF_SECURITY_ADMIN_PASSWORD: ${ARENA_GRAFANA_PASSWORD:?Run stack.sh}
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+  loki:
+    image: ${ARENA_LOKI_IMAGE:-grafana/loki:3.5.3}
+    network_mode: host
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./loki.yml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+  alloy:
+    image: ${ARENA_ALLOY_IMAGE:-grafana/alloy:v1.10.0}
+    network_mode: host
+    user: '${ARENA_UID:?Run stack.sh}:${ARENA_GID:?Run stack.sh}'
+    command: ["run", "--server.http.listen-addr=127.0.0.1:19445", "--storage.path=/positions", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - ./runtime/logs:/logs:ro
+      - ./runtime/positions:/positions
+volumes:
+  prom-data:
+  grafana-data:
+  loki-data:

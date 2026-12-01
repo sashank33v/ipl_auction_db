@@ -1,0 +1,43 @@
+groups:
+  - name: arena-local
+    rules:
+      - alert: ArenaMetricsUnavailable
+        expr: up{job="arena"} == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "Arena metrics endpoint unavailable (expected when app stopped)"}
+      - alert: ArenaHTTPServerErrors
+        expr: sum(rate(arena_http_request_duration_seconds_count{status=~"5.."}[2m])) / clamp_min(sum(rate(arena_http_request_duration_seconds_count[2m])), 0.001) > 0.01
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "HTTP 5xx ratio above 1%"}
+      - alert: ArenaWriteTailLatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(arena_http_request_duration_seconds_bucket{method="POST",route=~"/auctions/.*"}[2m]))) > 0.25
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "Auction POST P95 above 250 ms"}
+      - alert: ArenaOutboxFailed
+        expr: arena_outbox_failed > 0
+        for: 15s
+        labels: {severity: critical}
+        annotations: {summary: "Outbox failed rows require inspection"}
+      - alert: ArenaOutboxLag
+        expr: arena_outbox_oldest_pending_seconds > 30
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: "Oldest pending outbox event exceeds 30 seconds"}
+      - alert: ArenaDBCollectorFailed
+        expr: arena_db_collection_success == 0
+        for: 30s
+        labels: {severity: warning}
+        annotations: {summary: "DB telemetry unavailable; do not interpret missing gauges as zero"}
+      - alert: ArenaPoolPressure
+        expr: arena_db_pool_acquired / clamp_min(arena_db_pool_max, 1) > 0.9
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "Pool utilization above 90% at sample times"}
+      - alert: ArenaActorBusy
+        expr: sum(increase(arena_actor_command_duration_seconds_count{outcome="busy"}[2m])) > 0
+        for: 15s
+        labels: {severity: warning}
+        annotations: {summary: "Actor backpressure rejected commands"}

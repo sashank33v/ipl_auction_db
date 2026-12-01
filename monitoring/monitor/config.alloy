@@ -1,0 +1,23 @@
+local.file_match "arena" {
+  path_targets = [{"__path__" = "/logs/requests.jsonl", "job" = "arena-requests"}]
+}
+loki.source.file "arena" {
+  targets = local.file_match.arena.targets
+  forward_to = [loki.process.arena.receiver]
+}
+loki.process "arena" {
+  stage.json {
+    expressions = { timestamp = "time" }
+  }
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339Nano"
+    action_on_failure = "skip"
+  }
+  forward_to = [loki.write.local.receiver]
+}
+loki.write "local" {
+  endpoint {
+    url = "http://127.0.0.1:13100/loki/api/v1/push"
+  }
+}

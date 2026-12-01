@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/observability"
 	"log"
 	"strings"
 	"time"
@@ -29,7 +30,9 @@ func (s *AuctionEngineService) RecoverOnStartup(ctx context.Context) (int64, err
 
 func (s *AuctionEngineService) SetCommandManager(m *rooms.Manager) { s.actors = m }
 
-func (s *AuctionEngineService) Advance(ctx context.Context, id string) (string, error) {
+func (s *AuctionEngineService) Advance(ctx context.Context, id string) (obsTransition string, obsErr error) {
+	obsStart := observability.BeginTimer()
+	defer func() { observability.EndTimer(obsStart, obsTransition != "", obsErr != nil) }()
 	if s.actors == nil {
 		return s.advance(ctx, id)
 	}

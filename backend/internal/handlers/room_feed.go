@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/observability"
 	"log"
 	"sync"
 	"time"
@@ -78,13 +79,22 @@ func (f *roomFeed) publish(v feedView) {
 
 	// Notification channels are bounded. Slow sockets never block
 	// the room feed or other subscribers.
+	var queued, coalesced uint64
 	for ch := range f.listeners {
-		signalFeed(ch)
+		select {
+		case ch <- struct{}{}:
+			queued++
+		default:
+			coalesced++
+		}
 	}
+	observability.ObserveFeedFanout(queued, coalesced)
 }
 
 // Explicit refresh waits for a read that started after the request.
-func (f *roomFeed) fresh(ctx context.Context) (feedView, error) {
+func (f *roomFeed) fresh(ctx context.Context) (_ feedView, obsErr error) {
+	obsStart := time.Now()
+	defer func() { observability.ObserveFeedFresh(obsStart, obsErr != nil) }()
 	requested := time.Now()
 
 	signalFeed(f.force)
@@ -200,6 +210,8 @@ func replayAfter(v feedView, cursor int64) []repository.AuctionEvent {
 }
 
 func (f *roomFeed) run(hub *outbox.Hub, auctionID string) {
+	observability.FeedLifecycle(1)
+	defer observability.FeedLifecycle(-1)
 	var pulls, snapshots, failures uint64
 
 	defer func() {
@@ -262,6 +274,7 @@ func (f *roomFeed) run(hub *outbox.Hub, auctionID string) {
 
 		snapshot, events, err := f.pull(query, after, force)
 		cancel()
+		observability.ObserveFeedPull(started, snapshot != nil, err != nil || (force && snapshot == nil))
 
 		if f.ctx.Err() != nil {
 			return

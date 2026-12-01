@@ -1,0 +1,764 @@
+{
+  "quick": {
+    "status": "PASS",
+    "error": null,
+    "mode": "quick",
+    "requested_background_reads_per_second": 30.0,
+    "elapsed_seconds": 162.09,
+    "http_requests": 1670,
+    "http_5xx": 0,
+    "latency": {
+      "POST auth": {
+        "count": 32,
+        "p50_ms": 61.37222299912537,
+        "p95_ms": 67.31139499970595,
+        "p99_ms": 69.98209900120855,
+        "max_ms": 69.98209900120855
+      },
+      "GET auth": {
+        "count": 15,
+        "p50_ms": 1.9494400003168266,
+        "p95_ms": 2.37956899945857,
+        "p99_ms": 2.37956899945857,
+        "max_ms": 2.37956899945857
+      },
+      "POST rooms": {
+        "count": 39,
+        "p50_ms": 3.749129000425455,
+        "p95_ms": 27.634682999632787,
+        "p99_ms": 30.71010900021065,
+        "max_ms": 30.71010900021065
+      },
+      "POST teams": {
+        "count": 18,
+        "p50_ms": 3.7060469985590316,
+        "p95_ms": 5.409855999459978,
+        "p99_ms": 5.409855999459978,
+        "max_ms": 5.409855999459978
+      },
+      "PUT rooms": {
+        "count": 6,
+        "p50_ms": 2.2517950001201825,
+        "p95_ms": 5.80936699952872,
+        "p99_ms": 5.80936699952872,
+        "max_ms": 5.80936699952872
+      },
+      "GET auctions": {
+        "count": 21,
+        "p50_ms": 4.16499699895212,
+        "p95_ms": 11.0172259992396,
+        "p99_ms": 17.506231999504962,
+        "max_ms": 17.506231999504962
+      },
+      "GET rooms": {
+        "count": 3,
+        "p50_ms": 2.7790290005214047,
+        "p95_ms": 3.991962999862153,
+        "p99_ms": 3.991962999862153,
+        "max_ms": 3.991962999862153
+      },
+      "POST auctions": {
+        "count": 33,
+        "p50_ms": 9.2797020006401,
+        "p95_ms": 38.048914000683,
+        "p99_ms": 43.794788000013796,
+        "max_ms": 43.794788000013796
+      },
+      "background_read": {
+        "count": 1125,
+        "p50_ms": 5.769273000623798,
+        "p95_ms": 11.599518000366515,
+        "p99_ms": 25.137862001429312,
+        "max_ms": 45.05103799965582
+      },
+      "duplicate_burst": {
+        "count": 48,
+        "p50_ms": 20.20110199919145,
+        "p95_ms": 87.7142230001482,
+        "p99_ms": 94.55615700062481,
+        "max_ms": 94.55615700062481
+      },
+      "rival_bid": {
+        "count": 12,
+        "p50_ms": 32.684472998880665,
+        "p95_ms": 70.80424099876836,
+        "p99_ms": 70.80424099876836,
+        "max_ms": 70.80424099876836
+      },
+      "GET room-players": {
+        "count": 273,
+        "p50_ms": 5.889627000215114,
+        "p95_ms": 8.623247000286938,
+        "p99_ms": 16.80674000090221,
+        "max_ms": 65.63995000033174
+      },
+      "skip": {
+        "count": 39,
+        "p50_ms": 7.602088000567164,
+        "p95_ms": 20.620514000256662,
+        "p99_ms": 27.689447999364347,
+        "max_ms": 27.689447999364347
+      },
+      "bid": {
+        "count": 6,
+        "p50_ms": 7.758865000141668,
+        "p95_ms": 17.316531999313156,
+        "p99_ms": 17.316531999313156,
+        "max_ms": 17.316531999313156
+      }
+    },
+    "peak_go_rss_mib": 22.6328125,
+    "mean_go_cpu_percent_of_one_core": 4.890127615583906,
+    "peak_sampled_go_cpu_percent_of_one_core": 43.97874619518812,
+    "cpu_sample_count": 161,
+    "background_errors": [],
+    "ws_protocol_violations": [],
+    "rooms": [
+      {
+        "label": "A",
+        "users": [
+          "A-1",
+          "A-2",
+          "A-3",
+          "A-4"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "REST event replay: 26 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      },
+      {
+        "label": "B",
+        "users": [
+          "B-1",
+          "B-2",
+          "B-3",
+          "B-4",
+          "B-5"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "REST event replay: 28 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      },
+      {
+        "label": "C",
+        "users": [
+          "C-1",
+          "C-2",
+          "C-3",
+          "C-4",
+          "C-5",
+          "C-6"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "REST event replay: 30 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      }
+    ]
+  },
+  "heavy": {
+    "status": "PASS",
+    "error": null,
+    "mode": "quick",
+    "requested_background_reads_per_second": 75.0,
+    "elapsed_seconds": 162.75,
+    "http_requests": 3382,
+    "http_5xx": 0,
+    "latency": {
+      "POST auth": {
+        "count": 32,
+        "p50_ms": 61.46856499981368,
+        "p95_ms": 67.44145099946763,
+        "p99_ms": 101.98457899969071,
+        "max_ms": 101.98457899969071
+      },
+      "GET auth": {
+        "count": 15,
+        "p50_ms": 1.8815880011970876,
+        "p95_ms": 2.425814000162063,
+        "p99_ms": 2.425814000162063,
+        "max_ms": 2.425814000162063
+      },
+      "POST rooms": {
+        "count": 39,
+        "p50_ms": 3.3857640009955503,
+        "p95_ms": 25.245070000892156,
+        "p99_ms": 27.48926999993273,
+        "max_ms": 27.48926999993273
+      },
+      "POST teams": {
+        "count": 18,
+        "p50_ms": 3.3390179996786173,
+        "p95_ms": 7.2654719988349825,
+        "p99_ms": 7.2654719988349825,
+        "max_ms": 7.2654719988349825
+      },
+      "PUT rooms": {
+        "count": 6,
+        "p50_ms": 3.4052849987347145,
+        "p95_ms": 4.627450998668792,
+        "p99_ms": 4.627450998668792,
+        "max_ms": 4.627450998668792
+      },
+      "GET auctions": {
+        "count": 21,
+        "p50_ms": 2.536956000767532,
+        "p95_ms": 13.376152999626356,
+        "p99_ms": 41.600335000111954,
+        "max_ms": 41.600335000111954
+      },
+      "GET rooms": {
+        "count": 3,
+        "p50_ms": 2.0600709995051147,
+        "p95_ms": 2.893045000746497,
+        "p99_ms": 2.893045000746497,
+        "max_ms": 2.893045000746497
+      },
+      "POST auctions": {
+        "count": 33,
+        "p50_ms": 16.415606998634757,
+        "p95_ms": 53.700396998465294,
+        "p99_ms": 78.51857899913739,
+        "max_ms": 78.51857899913739
+      },
+      "background_read": {
+        "count": 2837,
+        "p50_ms": 5.53706899881945,
+        "p95_ms": 13.135707000401453,
+        "p99_ms": 36.931189000824816,
+        "max_ms": 104.31492200041248
+      },
+      "duplicate_burst": {
+        "count": 48,
+        "p50_ms": 18.876891999752843,
+        "p95_ms": 56.80816299900471,
+        "p99_ms": 69.47374999981548,
+        "max_ms": 69.47374999981548
+      },
+      "rival_bid": {
+        "count": 12,
+        "p50_ms": 11.75184400017315,
+        "p95_ms": 31.587718000082532,
+        "p99_ms": 31.587718000082532,
+        "max_ms": 31.587718000082532
+      },
+      "GET room-players": {
+        "count": 273,
+        "p50_ms": 5.6517590001021745,
+        "p95_ms": 8.851203001540853,
+        "p99_ms": 36.91505400092865,
+        "max_ms": 113.18537399893103
+      },
+      "skip": {
+        "count": 39,
+        "p50_ms": 12.116851999962819,
+        "p95_ms": 79.74712800023553,
+        "p99_ms": 110.03862199868308,
+        "max_ms": 110.03862199868308
+      },
+      "bid": {
+        "count": 6,
+        "p50_ms": 7.476969998606364,
+        "p95_ms": 64.34292599988112,
+        "p99_ms": 64.34292599988112,
+        "max_ms": 64.34292599988112
+      }
+    },
+    "peak_go_rss_mib": 23.1484375,
+    "mean_go_cpu_percent_of_one_core": 6.92195394008154,
+    "peak_sampled_go_cpu_percent_of_one_core": 43.97796018783692,
+    "cpu_sample_count": 162,
+    "background_errors": [],
+    "ws_protocol_violations": [],
+    "rooms": [
+      {
+        "label": "A",
+        "users": [
+          "A-1",
+          "A-2",
+          "A-3",
+          "A-4"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "REST event replay: 26 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      },
+      {
+        "label": "B",
+        "users": [
+          "B-1",
+          "B-2",
+          "B-3",
+          "B-4",
+          "B-5"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "REST event replay: 28 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      },
+      {
+        "label": "C",
+        "users": [
+          "C-1",
+          "C-2",
+          "C-3",
+          "C-4",
+          "C-5",
+          "C-6"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "REST event replay: 30 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      }
+    ]
+  },
+  "extreme": {
+    "status": "PASS",
+    "error": null,
+    "mode": "quick",
+    "requested_background_reads_per_second": 150.0,
+    "elapsed_seconds": 163.51,
+    "http_requests": 6219,
+    "http_5xx": 0,
+    "latency": {
+      "POST auth": {
+        "count": 32,
+        "p50_ms": 61.89709899990703,
+        "p95_ms": 95.6499130006705,
+        "p99_ms": 100.39773400058039,
+        "max_ms": 100.39773400058039
+      },
+      "GET auth": {
+        "count": 15,
+        "p50_ms": 1.921040000524954,
+        "p95_ms": 4.641683000954799,
+        "p99_ms": 4.641683000954799,
+        "max_ms": 4.641683000954799
+      },
+      "POST rooms": {
+        "count": 39,
+        "p50_ms": 4.9992059994110605,
+        "p95_ms": 38.24364399952174,
+        "p99_ms": 54.20161599977291,
+        "max_ms": 54.20161599977291
+      },
+      "POST teams": {
+        "count": 18,
+        "p50_ms": 5.460394000692759,
+        "p95_ms": 8.341232000020682,
+        "p99_ms": 8.341232000020682,
+        "max_ms": 8.341232000020682
+      },
+      "PUT rooms": {
+        "count": 6,
+        "p50_ms": 3.6915870005032048,
+        "p95_ms": 5.166154000107781,
+        "p99_ms": 5.166154000107781,
+        "max_ms": 5.166154000107781
+      },
+      "GET auctions": {
+        "count": 21,
+        "p50_ms": 6.721932999425917,
+        "p95_ms": 16.00907499960158,
+        "p99_ms": 23.104539000996738,
+        "max_ms": 23.104539000996738
+      },
+      "GET rooms": {
+        "count": 3,
+        "p50_ms": 5.604451000181143,
+        "p95_ms": 5.843314000230748,
+        "p99_ms": 5.843314000230748,
+        "max_ms": 5.843314000230748
+      },
+      "POST auctions": {
+        "count": 33,
+        "p50_ms": 8.977061999758007,
+        "p95_ms": 35.087816999293864,
+        "p99_ms": 36.88665099980426,
+        "max_ms": 36.88665099980426
+      },
+      "background_read": {
+        "count": 5675,
+        "p50_ms": 5.8787640009541065,
+        "p95_ms": 19.071546999839484,
+        "p99_ms": 54.380077999667265,
+        "max_ms": 143.21170000039274
+      },
+      "duplicate_burst": {
+        "count": 48,
+        "p50_ms": 13.062433999948553,
+        "p95_ms": 60.656831999949645,
+        "p99_ms": 76.63521100039361,
+        "max_ms": 76.63521100039361
+      },
+      "rival_bid": {
+        "count": 12,
+        "p50_ms": 31.06332800052769,
+        "p95_ms": 47.95611299960001,
+        "p99_ms": 47.95611299960001,
+        "max_ms": 47.95611299960001
+      },
+      "GET room-players": {
+        "count": 272,
+        "p50_ms": 6.040168000254198,
+        "p95_ms": 16.571178000958753,
+        "p99_ms": 65.76701700032572,
+        "max_ms": 100.97196199967584
+      },
+      "skip": {
+        "count": 39,
+        "p50_ms": 32.83998200095084,
+        "p95_ms": 128.9058689999365,
+        "p99_ms": 147.68132400058676,
+        "max_ms": 147.68132400058676
+      },
+      "bid": {
+        "count": 6,
+        "p50_ms": 27.13645600124437,
+        "p95_ms": 88.14281499871868,
+        "p99_ms": 88.14281499871868,
+        "max_ms": 88.14281499871868
+      }
+    },
+    "peak_go_rss_mib": 23.14453125,
+    "mean_go_cpu_percent_of_one_core": 8.903014677461709,
+    "peak_sampled_go_cpu_percent_of_one_core": 47.74981547715048,
+    "cpu_sample_count": 163,
+    "background_errors": [],
+    "ws_protocol_violations": [],
+    "rooms": [
+      {
+        "label": "A",
+        "users": [
+          "A-1",
+          "A-2",
+          "A-3",
+          "A-4"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "REST event replay: 26 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      },
+      {
+        "label": "B",
+        "users": [
+          "B-1",
+          "B-2",
+          "B-3",
+          "B-4",
+          "B-5"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "REST event replay: 28 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      },
+      {
+        "label": "C",
+        "users": [
+          "C-1",
+          "C-2",
+          "C-3",
+          "C-4",
+          "C-5",
+          "C-6"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "REST event replay: 30 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      }
+    ]
+  },
+  "endurance": {
+    "status": "PASS",
+    "error": null,
+    "mode": "full",
+    "requested_background_reads_per_second": 75.0,
+    "elapsed_seconds": 2048.03,
+    "http_requests": 151288,
+    "http_5xx": 0,
+    "latency": {
+      "POST auth": {
+        "count": 32,
+        "p50_ms": 61.91535499965539,
+        "p95_ms": 67.16113000038604,
+        "p99_ms": 67.85080500048934,
+        "max_ms": 67.85080500048934
+      },
+      "GET auth": {
+        "count": 15,
+        "p50_ms": 1.940593001563684,
+        "p95_ms": 3.2575250006630085,
+        "p99_ms": 3.2575250006630085,
+        "max_ms": 3.2575250006630085
+      },
+      "POST rooms": {
+        "count": 39,
+        "p50_ms": 3.308529001515126,
+        "p95_ms": 25.68760999929509,
+        "p99_ms": 26.850139000089257,
+        "max_ms": 26.850139000089257
+      },
+      "POST teams": {
+        "count": 18,
+        "p50_ms": 3.2396409987995867,
+        "p95_ms": 4.042612001285306,
+        "p99_ms": 4.042612001285306,
+        "max_ms": 4.042612001285306
+      },
+      "PUT rooms": {
+        "count": 6,
+        "p50_ms": 1.7849270006990992,
+        "p95_ms": 2.947806000520359,
+        "p99_ms": 2.947806000520359,
+        "max_ms": 2.947806000520359
+      },
+      "GET auctions": {
+        "count": 237,
+        "p50_ms": 8.003519998965203,
+        "p95_ms": 73.69925899911323,
+        "p99_ms": 130.1316909994057,
+        "max_ms": 221.6587589991832
+      },
+      "GET rooms": {
+        "count": 9,
+        "p50_ms": 6.256186999962665,
+        "p95_ms": 325.4115740000998,
+        "p99_ms": 325.4115740000998,
+        "max_ms": 325.4115740000998
+      },
+      "POST auctions": {
+        "count": 81,
+        "p50_ms": 6.1027950014249654,
+        "p95_ms": 47.49975200138579,
+        "p99_ms": 76.77917499859177,
+        "max_ms": 76.77917499859177
+      },
+      "background_read": {
+        "count": 140663,
+        "p50_ms": 6.025005999617861,
+        "p95_ms": 48.61246399923402,
+        "p99_ms": 100.90569599924493,
+        "max_ms": 366.0702479992324
+      },
+      "duplicate_burst": {
+        "count": 48,
+        "p50_ms": 11.281888999292278,
+        "p95_ms": 49.06747600034578,
+        "p99_ms": 53.68606599949999,
+        "max_ms": 53.68606599949999
+      },
+      "rival_bid": {
+        "count": 12,
+        "p50_ms": 20.41769000061322,
+        "p95_ms": 25.989363999542547,
+        "p99_ms": 25.989363999542547,
+        "max_ms": 25.989363999542547
+      },
+      "GET room-players": {
+        "count": 1908,
+        "p50_ms": 2.7364340003259713,
+        "p95_ms": 26.067053999213385,
+        "p99_ms": 55.840873001216096,
+        "max_ms": 300.0617470006546
+      },
+      "skip": {
+        "count": 7947,
+        "p50_ms": 34.91878699969675,
+        "p95_ms": 88.7878230005299,
+        "p99_ms": 156.37793600035366,
+        "max_ms": 770.392295999045
+      },
+      "bid": {
+        "count": 273,
+        "p50_ms": 27.318178999848897,
+        "p95_ms": 63.360620000821655,
+        "p99_ms": 95.02109700042638,
+        "max_ms": 118.62548299905029
+      }
+    },
+    "peak_go_rss_mib": 31.96875,
+    "mean_go_cpu_percent_of_one_core": 19.10601776613241,
+    "peak_sampled_go_cpu_percent_of_one_core": 40.985205745339734,
+    "cpu_sample_count": 2021,
+    "background_errors": [],
+    "ws_protocol_violations": [],
+    "rooms": [
+      {
+        "label": "A",
+        "users": [
+          "A-1",
+          "A-2",
+          "A-3",
+          "A-4"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "all 543 main players settled; minimum squad target met",
+          "unsold nomination limits/dedup, mini-auction, completion and frozen results",
+          "REST event replay: 3309 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      },
+      {
+        "label": "B",
+        "users": [
+          "B-1",
+          "B-2",
+          "B-3",
+          "B-4",
+          "B-5"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "all 543 main players settled; minimum squad target met",
+          "unsold nomination limits/dedup, mini-auction, completion and frozen results",
+          "REST event replay: 3856 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      },
+      {
+        "label": "C",
+        "users": [
+          "C-1",
+          "C-2",
+          "C-3",
+          "C-4",
+          "C-5",
+          "C-6"
+        ],
+        "checks": [
+          "lobby, franchise uniqueness, host authorization, full queue",
+          "cross-room REST and WS access denied",
+          "live start, first reveal, premature completion rejected",
+          "16 concurrent REST duplicates + WS; stable bid ID and broadcast; 15s/7s timer windows",
+          "host authorization, pause, duplicate socket replacement, offline admission, reconnect",
+          "equal rival bids, host disconnect does not pause, real 7-second expiry SOLD",
+          "real 15-second no-bid expiry UNSOLD",
+          "skip lock, one cancellation, stale retry, unanimous UNSOLD",
+          "highest bidder retained, challenger skip SOLD",
+          "server restart, host-only recovery",
+          "all 543 main players settled; minimum squad target met",
+          "unsold nomination limits/dedup, mini-auction, completion and frozen results",
+          "REST event replay: 4403 contiguous events; bid parity",
+          "10 database integrity checks"
+        ]
+      }
+    ]
+  }
+}

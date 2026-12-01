@@ -10,6 +10,8 @@ import (
 	"github.com/sashank33v/ipl_auction_db/backend/internal/repository"
 )
 
+var ErrInvalidSession = errors.New("invalid session")
+
 type SessionService struct {
 	sessionRepo *repository.SessionRepository
 }
@@ -52,14 +54,11 @@ func (s *SessionService) CreateSession(
 	return nil
 }
 
-func (s *SessionService) GetSessionByTokenHash(
-	ctx context.Context,
-	tokenHash string,
-) (*repository.Session, error) {
+func (s *SessionService) GetSessionByTokenHash(ctx context.Context, tokenHash string) (*repository.Session, error) {
 	tokenHash = strings.TrimSpace(tokenHash)
 
 	if tokenHash == "" {
-		return nil, errors.New("token hash is required")
+		return nil, fmt.Errorf("%w: token hash required", ErrInvalidSession)
 	}
 
 	session, err := s.sessionRepo.GetByTokenHash(ctx, tokenHash)
@@ -68,24 +67,21 @@ func (s *SessionService) GetSessionByTokenHash(
 	}
 
 	if session == nil {
-		return nil, errors.New("session not found")
+		return nil, fmt.Errorf("%w: session not found", ErrInvalidSession)
 	}
 
 	if session.RevokedAt != nil {
-		return nil, errors.New("session has been revoked")
+		return nil, fmt.Errorf("%w: session revoked", ErrInvalidSession)
 	}
 
 	if !session.ExpiresAt.After(time.Now()) {
-		return nil, errors.New("session has expired")
+		return nil, fmt.Errorf("%w: session expired", ErrInvalidSession)
 	}
 
 	return session, nil
 }
 
-func (s *SessionService) GetActiveSessionsByUser(
-	ctx context.Context,
-	userID string,
-) ([]repository.Session, error) {
+func (s *SessionService) GetActiveSessionsByUser(ctx context.Context, userID string) ([]repository.Session, error) {
 	userID = strings.TrimSpace(userID)
 
 	if userID == "" {

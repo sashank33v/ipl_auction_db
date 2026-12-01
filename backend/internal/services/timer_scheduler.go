@@ -1,6 +1,9 @@
 package services
 
-import "sync"
+import (
+	"github.com/sashank33v/ipl_auction_db/backend/internal/observability"
+	"sync"
+)
 
 // No unbounded queue: due rooms that cannot be admitted remain
 // persisted as due and are reconsidered on the next timer tick.
@@ -21,13 +24,16 @@ func newTimerScheduler(limit int) *timerScheduler {
 func (s *timerScheduler) submit(id string, job func()) bool {
 	s.mu.Lock()
 
-	if _, exists := s.active[id]; exists || len(s.active) >= s.limit {
+	_, exists := s.active[id]
+	if exists || len(s.active) >= s.limit {
+		observability.ObserveTimerAdmission(exists, !exists)
 		s.mu.Unlock()
 		return false
 	}
 
 	s.active[id] = struct{}{}
 	s.wg.Add(1)
+	observability.ObserveTimerAdmission(false, false)
 
 	s.mu.Unlock()
 

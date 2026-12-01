@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/sashank33v/ipl_auction_db/backend/internal/observability"
 	"net/http"
 	"time"
 
@@ -16,6 +17,12 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 	r := chi.NewRouter()
 
 	r.Use(chimiddleware.RequestID)
+	r.Use(observability.HTTP(func(req *http.Request) string {
+		if rc := chi.RouteContext(req.Context()); rc != nil {
+			return rc.RoutePattern()
+		}
+		return ""
+	}))
 	r.Use(appmiddleware.CORS(frontendURL))
 	r.Use(appmiddleware.WriteOrigin(frontendURL))
 	r.Use(appmiddleware.Logger)

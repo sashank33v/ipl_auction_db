@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"log"
 	"net/http"
 
 	"github.com/sashank33v/ipl_auction_db/backend/internal/services"
@@ -27,8 +29,23 @@ func Auth(sessionService *services.SessionService) func(http.Handler) http.Handl
 				r.Context(),
 				tokenHash,
 			)
-			if err != nil || session == nil {
-				http.Error(w, "Invalid or expired session", http.StatusUnauthorized)
+			if err != nil {
+				if errors.Is(err, services.ErrInvalidSession) {
+					http.Error(w, "Invalid or expired session",
+						http.StatusUnauthorized)
+					return
+				}
+
+				log.Printf("Session lookup failed: %v", err)
+
+				http.Error(w, "Session validation unavailable",
+					http.StatusInternalServerError)
+				return
+			}
+
+			if session == nil {
+				http.Error(w, "Invalid or expired session",
+					http.StatusUnauthorized)
 				return
 			}
 
