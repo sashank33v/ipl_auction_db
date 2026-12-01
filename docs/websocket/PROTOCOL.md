@@ -43,3 +43,11 @@ First snapshot sets cursor. For each durable event, ignore duplicates <= cursor;
 Render countdown using server_time and timer_deadline_at with a monotonic local elapsed clock; PAUSED freezes remaining at deadline minus paused_at, RECOVERING disables commands until host REST resume. No local settlement. 15s opening, 7s rolling, 3s transition; show SOLD/UNSOLD only after server outcome. Dynamic increments use server hints, not fixed room metadata. A newly accepted bid may immediately settle if vote threshold changes.
 
 Server pings every 15s, read/pong deadline 40s, writes 5s; normal browser WebSocket responds to protocol ping automatically. Outbox hints plus fallback poll every 500ms; forced refresh ~2s subject to network/DB latency. If disconnected disable live controls, show reconnect status, retry with capped backoff/jitter (frontend recommendation), stop on auth loss or explicit leave. After snapshot, resolve uncertain bid using GET `/auctions/{auctionID}/bids/request/{requestID}` or retry exact bid ID. Host disconnect does not pause the auction. Recovery on process start moves ACTIVE to RECOVERING, preserves bid/player; deliberate PAUSED survives; host resume excludes downtime and supplies fresh appropriate interval. Live REST commands need matching session socket; initial snapshot readiness is the client admission gate. Presence changes may not be instantaneous; a command admitted before disconnect can complete.
+
+
+## 6G internal delivery architecture
+
+The public WebSocket envelope and commands are unchanged.
+Committed state is distributed through a shared room feed.
+Slow consumers use bounded replay or an authoritative snapshot.
+Clients must continue handling sequence gaps and reconnect snapshots.

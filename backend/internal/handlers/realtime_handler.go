@@ -31,6 +31,8 @@ type RealtimeHandler struct {
 	ctx         context.Context
 	repo        *repository.RealtimeRepository
 	outboxHub   *outbox.Hub
+	feedMu      sync.Mutex
+	feeds       map[string]*roomFeed
 	sessions    *services.SessionService
 	bids        *BidHandler
 	auctions    *services.AuctionService
@@ -166,12 +168,13 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.unregister(key, c)
-	var wake <-chan struct{}
-	if h.outboxHub != nil {
-		var unsubscribe func()
-		wake, unsubscribe = h.outboxHub.Subscribe(auctionID)
-		defer unsubscribe()
-	}
+
+	feed, wake, release := h.subscribeRoom(auctionID)
+
+	defer func() {
+		cancel()
+		release()
+	}()
 	closeOnCancel := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer closeOnCancel()
 	conn.SetReadLimit(8 << 10)
@@ -210,48 +213,92 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return conn.WriteJSON(socketEnvelope{Type: kind, RoomID: roomID, AuctionID: auctionID, Sequence: seq, EventID: eventID, Timestamp: stamp, Payload: payload})
 	}
-	h.applyPresence(snapshot.Participants)
-	cursor := snapshot.Sequence
-	if send("AUCTION_STATE", snapshot, &cursor, "", snapshot.ServerTime) != nil {
-		return
-	}
-	poll := time.NewTicker(500 * time.Millisecond)
-	defer poll.Stop()
-	ping := time.NewTicker(15 * time.Second)
-	defer ping.Stop()
-	lastRefresh := time.Now()
-	pull := func(force bool, reset bool) bool {
-		if !auth() {
+
+	authorized := func() bool {
+		if !h.isCurrent(key, c) {
 			return false
 		}
-		query, stop := context.WithTimeout(ctx, 3*time.Second)
+
+		query, stop := context.WithTimeout(ctx, 2*time.Second)
 		defer stop()
-		var after *int64 = &cursor
-		if reset {
-			after = nil
-		}
-		s, events, e := h.repo.Pull(query, auctionID, user, after, force)
-		if e != nil {
-			return false
-		}
-		if s == nil {
+
+		allowed, e := h.repo.SocketAuthorized(
+			query, auctionID, user, tokenHash,
+		)
+
+		return e == nil && allowed && h.isCurrent(key, c)
+	}
+
+	var cursor int64
+	var seen uint64
+
+	deliver := func(v feedView, reset bool) bool {
+		if v.version <= seen && !reset {
 			return true
 		}
-		for _, event := range events {
-			kind := event.EventType
-			if kind == "PLAYER_NOMINATED" {
-				kind = "PLAYER_REVEALED"
-			}
-			seq := event.SequenceNumber
-			if send(kind, event.Payload, &seq, event.ID, event.CreatedAt) != nil {
-				return false
+
+		if v.err != nil || v.snapshot == nil {
+			return false
+		}
+
+		if !authorized() {
+			return false
+		}
+
+		if seen != 0 && v.snapshot.Sequence < cursor {
+			return false
+		}
+
+		if !reset {
+			for _, event := range replayAfter(v, cursor) {
+				kind := event.EventType
+
+				if kind == "PLAYER_NOMINATED" {
+					kind = "PLAYER_REVEALED"
+				}
+
+				seq := event.SequenceNumber
+
+				if send(
+					kind, event.Payload, &seq,
+					event.ID, event.CreatedAt,
+				) != nil {
+					return false
+				}
 			}
 		}
-		h.applyPresence(s.Participants)
-		cursor = s.Sequence
-		lastRefresh = time.Now()
-		return send("AUCTION_STATE", s, &cursor, "", s.ServerTime) == nil
+
+		state := h.snapshotForClient(v.snapshot)
+
+		cursor = state.Sequence
+		seen = v.version
+
+		return send(
+			"AUCTION_STATE", state, &cursor, "", state.ServerTime,
+		) == nil
 	}
+
+	pull := func(force bool, reset bool) bool {
+		query, stop := context.WithTimeout(ctx, 4*time.Second)
+		defer stop()
+
+		v, e := feed.fresh(query)
+
+		return e == nil && deliver(v, reset)
+	}
+
+	if !pull(true, true) {
+		return
+	}
+
+	// Session expiry and membership are still checked every 500ms
+	// even when there are no auction updates.
+	poll := time.NewTicker(500 * time.Millisecond)
+	defer poll.Stop()
+
+	ping := time.NewTicker(15 * time.Second)
+	defer ping.Stop()
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -261,15 +308,16 @@ func (h *RealtimeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-poll.C:
-			if !pull(time.Since(lastRefresh) >= 2*time.Second, false) {
+			if !authorized() {
 				return
 			}
 		case <-wake:
-			if !pull(false, false) {
+			v, _ := feed.current()
+			if !deliver(v, false) {
 				return
 			}
 		case message := <-incoming:
-			if !h.isCurrent(key, c) || !auth() {
+			if !authorized() {
 				return
 			}
 			switch message.Type {

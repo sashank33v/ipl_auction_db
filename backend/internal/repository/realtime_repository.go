@@ -40,6 +40,16 @@ func NewRealtimeRepository(pool *pgxpool.Pool) *RealtimeRepository {
 // Pull returns nil if nothing changed and no refresh was requested. A gap or
 // oversized replay produces an authoritative snapshot instead of partial replay.
 func (r *RealtimeRepository) Pull(ctx context.Context, auctionID, userID string, after *int64, force bool) (*LiveSnapshot, []AuctionEvent, error) {
+	return r.pull(ctx, auctionID, userID, true, after, force)
+}
+
+// PullRoom is restricted to trusted internal room feeds.
+// Every socket independently validates session and membership.
+func (r *RealtimeRepository) PullRoom(ctx context.Context, auctionID string, after *int64, force bool) (*LiveSnapshot, []AuctionEvent, error) {
+	return r.pull(ctx, auctionID, "", false, after, force)
+}
+
+func (r *RealtimeRepository) pull(ctx context.Context, auctionID, userID string, verifyMember bool, after *int64, force bool) (*LiveSnapshot, []AuctionEvent, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, nil, err
@@ -56,12 +66,14 @@ func (r *RealtimeRepository) Pull(ctx context.Context, auctionID, userID string,
 	if a == nil {
 		return nil, nil, ErrRealtimeForbidden
 	}
-	member, err := NewRoomParticipantRepository(tx).GetByRoomAndUser(ctx, a.RoomID, userID)
-	if err != nil {
-		return nil, nil, err
-	}
-	if member == nil {
-		return nil, nil, ErrRealtimeForbidden
+	if verifyMember {
+		member, err := NewRoomParticipantRepository(tx).GetByRoomAndUser(ctx, a.RoomID, userID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if member == nil {
+			return nil, nil, ErrRealtimeForbidden
+		}
 	}
 	s := &LiveSnapshot{Auction: a}
 	if err = tx.QueryRow(ctx, `SELECT COALESCE(MAX(sequence_number),0),clock_timestamp() FROM auction_events WHERE auction_id=$1`, a.ID).Scan(&s.Sequence, &s.ServerTime); err != nil {

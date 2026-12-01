@@ -51,31 +51,68 @@ func (s *AuctionEngineService) advance(ctx context.Context, id string) (string, 
 }
 
 func (s *AuctionEngineService) Run(ctx context.Context) {
+	scheduler := newTimerScheduler(4)
+
+	// All admitted timer work completes before engine shutdown.
+	defer scheduler.wait()
+
+	var last string
+
 	auction.RunTimer(ctx, 250*time.Millisecond, func(ctx context.Context) {
-		queryCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		queryCtx, cancel := context.WithTimeout(
+			ctx, 2*time.Second,
+		)
+
 		ids, err := s.repo.DueAuctions(queryCtx)
 		cancel()
+
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Printf("auction engine list: %v", err)
 			}
 			return
 		}
-		for _, id := range ids {
+
+		// Rotate admission order to avoid always prioritizing
+		// the same earliest auction when workers are saturated.
+		start := 0
+
+		for i, id := range ids {
+			if id == last {
+				start = (i + 1) % len(ids)
+				break
+			}
+		}
+
+		for i := 0; i < len(ids); i++ {
 			if ctx.Err() != nil {
 				return
 			}
-			roomCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			transition, err := s.Advance(roomCtx, id)
-			cancel()
-			if err != nil {
-				if ctx.Err() == nil {
-					log.Printf("auction engine %s: %v", id, err)
+
+			id := ids[(start+i)%len(ids)]
+
+			accepted := scheduler.submit(id, func() {
+				roomCtx, stop := context.WithTimeout(
+					ctx, 2*time.Second,
+				)
+
+				transition, e := s.Advance(roomCtx, id)
+				stop()
+
+				if e != nil {
+					if ctx.Err() == nil {
+						log.Printf("auction engine %s: %v", id, e)
+					}
+					return
 				}
-				continue
-			}
-			if transition != "" {
-				log.Printf("auction %s: %s", id, transition)
+
+				if transition != "" {
+					log.Printf("auction %s: %s", id, transition)
+				}
+			})
+
+			if accepted {
+				last = id
 			}
 		}
 	})

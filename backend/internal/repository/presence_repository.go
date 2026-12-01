@@ -37,3 +37,27 @@ func (r *RealtimeRepository) PresenceRoom(
 
 	return roomID, nil
 }
+
+// SocketAuthorized checks active session and room membership together.
+func (r *RealtimeRepository) SocketAuthorized(
+	ctx context.Context,
+	auctionID, userID, tokenHash string,
+) (bool, error) {
+	var allowed bool
+
+	err := r.pool.QueryRow(ctx, `
+        SELECT EXISTS (
+            SELECT 1
+            FROM sessions s
+            JOIN room_participants p ON p.user_id=s.user_id
+            JOIN auctions a ON a.room_id=p.room_id
+            WHERE a.id=$1
+              AND s.user_id=$2
+              AND s.token_hash=$3
+              AND s.revoked_at IS NULL
+              AND s.expires_at > clock_timestamp()
+        )
+    `, auctionID, userID, tokenHash).Scan(&allowed)
+
+	return allowed, err
+}
