@@ -212,6 +212,20 @@ func Test6IStoreIntegration(t *testing.T) {
 	if cleaning.Next == nil || *cleaning.Next != third || cleaning.Room != sl.Room {
 		t.Fatal("old mapping lost before cleanup")
 	}
+	// P8 stale worker cannot reopen CLEANING or purge a live generation.
+	if e = s.access(ctx, cleaning, []string{member}); !errors.Is(e, errStaleGeneration) {
+		t.Fatal("stale grant accepted", e)
+	}
+	if e = s.resources(ctx, cleaning, catID, map[string]string{"live-auction": chID}); !errors.Is(e, errStaleGeneration) {
+		t.Fatal("stale resource update accepted", e)
+	}
+	if e = s.ready(ctx, cleaning, false, nil); !errors.Is(e, errStaleGeneration) {
+		t.Fatal("stale ready accepted", e)
+	}
+	if e = s.reused(ctx, slots[1]); !errors.Is(e, errStaleGeneration) {
+		t.Fatal("active generation reused", e)
+	}
+	checkMember(sl.Generation, guild, chID, messageID, member, "live", false)
 	if e = s.reused(ctx, cleaning); e != nil {
 		t.Fatal(e)
 	}

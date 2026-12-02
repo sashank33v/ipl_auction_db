@@ -22,6 +22,7 @@ type Metrics struct {
 	EventPending                                                      atomic.Int64
 	Media                                                             mediaStats
 	Interaction                                                       InteractionMetrics
+	CycleMillis, SlotMillis, CycleMaxMillis, SlotMaxMillis            atomic.Uint64
 }
 
 func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -31,6 +32,9 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintln(w, "arena_discord_commentary_engine_version 6")
 	fmt.Fprintln(w, "arena_discord_war_room_version 5")
 	fmt.Fprintln(w, "arena_discord_communication_version 7")
+	fmt.Fprintln(w, "arena_discord_lifecycle_version 8")
+	fmt.Fprintln(w, "arena_discord_qa_version 9")
+	fmt.Fprintf(w, "arena_discord_cycle_duration_milliseconds %d\narena_discord_cycle_max_milliseconds %d\narena_discord_slot_duration_milliseconds %d\narena_discord_slot_max_milliseconds %d\n", m.CycleMillis.Load(), m.CycleMaxMillis.Load(), m.SlotMillis.Load(), m.SlotMaxMillis.Load())
 	fmt.Fprintf(w, "arena_discord_cycles_total %d\narena_discord_failures_total %d\narena_discord_provisioned_total %d\narena_discord_reused_total %d\narena_discord_message_writes_total %d\narena_discord_permission_writes_total %d\narena_discord_last_success_unixtime %d\n", m.Cycles.Load(), m.Failures.Load(), m.Provisioned.Load(), m.Reused.Load(), m.Messages.Load(), m.PermissionWrites.Load(), m.LastSuccess.Load())
 	fmt.Fprintf(w, "arena_discord_events_captured_total %d\narena_discord_events_delivered_total %d\narena_discord_event_failures_total %d\narena_discord_event_rate_limits_total %d\narena_discord_events_pending %d\n", m.EventsCaptured.Load(), m.EventsDelivered.Load(), m.EventFailures.Load(), m.EventRateLimits.Load(), m.EventPending.Load())
 }
@@ -110,6 +114,8 @@ func sleep(ctx context.Context, d time.Duration) bool {
 	}
 }
 func (w *Worker) cycle(ctx context.Context) {
+	started := time.Now()
+	defer func() { observeDuration(&w.Metrics.CycleMillis, &w.Metrics.CycleMaxMillis, time.Since(started)) }()
 	w.Metrics.Cycles.Add(1)
 	q, c := context.WithTimeout(ctx, 3*time.Second)
 	slots, e := w.Store.slots(q, w.Cfg.GuildID)
@@ -124,7 +130,9 @@ func (w *Worker) cycle(ctx context.Context) {
 			return
 		}
 		q, c := context.WithTimeout(ctx, 55*time.Second)
+		slotStarted := time.Now()
 		e = w.reconcile(q, sl)
+		observeDuration(&w.Metrics.SlotMillis, &w.Metrics.SlotMaxMillis, time.Since(slotStarted))
 		if e != nil {
 			w.Metrics.Failures.Add(1)
 			errCtx, errCancel := context.WithTimeout(ctx, 2*time.Second)
@@ -153,8 +161,8 @@ func (w *Worker) create(ctx context.Context, name string, kind int, parent strin
 	}
 	var ch Channel
 	e := w.Discord.json(ctx, "POST", "/guilds/"+w.Cfg.GuildID+"/channels", v, &ch)
-	if e == nil && !snowflake.MatchString(ch.ID) {
-		e = errors.New("invalid Discord channel identity")
+	if e == nil {
+		e = checkCreatedChannel(ch, name, kind, parent, permissions(w.Cfg.GuildID, w.bot, name, nil, false))
 	}
 	return ch, e
 }
@@ -192,6 +200,14 @@ func (w *Worker) retire(ctx context.Context, sl Slot, cat *Channel, children map
 		if e := w.patchPerms(ctx, *cat, nil, true); e != nil {
 			return e
 		}
+		// Confirm all remaining resources are still the same and locked before deleting.
+		all, e := w.channels(ctx)
+		if e != nil {
+			return e
+		}
+		if e = checkRetirementLock(all, sl, *cat, children, w.Cfg.GuildID, w.bot); e != nil {
+			return e
+		}
 		for _, k := range channelKinds {
 			if c, ok := children[k.Name]; ok {
 				if e := w.delete(ctx, c.ID); e != nil {
@@ -202,6 +218,19 @@ func (w *Worker) retire(ctx context.Context, sl Slot, cat *Channel, children map
 		if e := w.delete(ctx, cat.ID); e != nil {
 			return e
 		}
+	}
+	// Include resources discovered after a lost creation acknowledgement.
+	// A moved resource must not escape the final absence check.
+	if cat != nil {
+		sl.Category = &cat.ID
+		ids := make(map[string]string, len(sl.Channels)+len(children))
+		for name, id := range sl.Channels {
+			ids[name] = id
+		}
+		for name, ch := range children {
+			ids[name] = ch.ID
+		}
+		sl.Channels = ids
 	}
 	// Re-list: only advance generation after old resources are confirmed absent.
 	all, e := w.channels(ctx)
@@ -227,6 +256,9 @@ func (w *Worker) reconcile(ctx context.Context, sl Slot) error {
 		return e
 	}
 	if sl.State == "CLEANING" {
+		if e = w.Store.access(ctx, sl, nil); e != nil {
+			return e
+		}
 		if e = w.retire(ctx, sl, cat, children); e != nil {
 			return e
 		}

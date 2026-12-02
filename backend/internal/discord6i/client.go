@@ -30,7 +30,8 @@ func statusIs(e error, n int) bool { var v *APIError; return errors.As(e, &v) &&
 type Client struct {
 	base, token string
 	http        *http.Client
-	mu          sync.Mutex
+	gateOnce    sync.Once
+	gate        chan struct{}
 	next        time.Time
 	blocked     map[string]time.Time
 	failures    map[string]int
@@ -40,8 +41,16 @@ func NewClient(token string) *Client {
 	return &Client{base: "https://discord.com/api/v10", token: token, http: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 func (c *Client) call(ctx context.Context, method, path, auth, typ string, body []byte, out any) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.gateOnce.Do(func() { c.gate = make(chan struct{}, 1) })
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case c.gate <- struct{}{}:
+	}
+	defer func() { <-c.gate }()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	route := method + " " + strings.SplitN(path, "?", 2)[0]
 	if c.blocked == nil {
 		c.blocked = make(map[string]time.Time)

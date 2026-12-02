@@ -239,6 +239,13 @@ func (s Store) access(ctx context.Context, sl Slot, ids []string) error {
 		return e
 	}
 	defer rollback(tx)
+	var current string
+	if e = tx.QueryRow(ctx, `SELECT state FROM discord6i_slots WHERE generation=$1 FOR UPDATE`, sl.Generation).Scan(&current); e != nil {
+		return e
+	}
+	if current == "CLEANING" && len(ids) != 0 {
+		return errStaleGeneration
+	}
 	if _, e = tx.Exec(ctx, `DELETE FROM discord6i_access WHERE generation=$1`, sl.Generation); e != nil {
 		return e
 	}
@@ -254,7 +261,10 @@ func (s Store) resources(ctx context.Context, sl Slot, cat string, chs map[strin
 	if e != nil {
 		return e
 	}
-	_, e = s.Pool.Exec(ctx, `UPDATE discord6i_slots SET category_id=$2,channels=$3::jsonb,updated_at=now() WHERE generation=$1 AND state<>'CLEANING'`, sl.Generation, cat, string(b))
+	tag, e := s.Pool.Exec(ctx, `UPDATE discord6i_slots SET category_id=$2,channels=$3::jsonb,updated_at=now() WHERE generation=$1 AND state<>'CLEANING'`, sl.Generation, cat, string(b))
+	if e == nil && tag.RowsAffected() != 1 {
+		return errStaleGeneration
+	}
 	return e
 }
 func (s Store) ready(ctx context.Context, sl Slot, archived bool, summary any) error {
@@ -271,7 +281,10 @@ func (s Store) ready(ctx context.Context, sl Slot, archived bool, summary any) e
 	if e != nil {
 		return e
 	}
-	if archived && tag.RowsAffected() == 1 {
+	if tag.RowsAffected() != 1 {
+		return errStaleGeneration
+	}
+	if archived {
 		b, e := json.Marshal(summary)
 		if e != nil {
 			return e
@@ -289,14 +302,24 @@ func (s Store) reused(ctx context.Context, sl Slot) error {
 		return e
 	}
 	defer rollback(tx)
+	var state string
+	if e = tx.QueryRow(ctx, `SELECT state FROM discord6i_slots WHERE generation=$1 FOR UPDATE`, sl.Generation).Scan(&state); e != nil {
+		return e
+	}
+	if state != "CLEANING" {
+		return errStaleGeneration
+	}
 	for _, q := range []string{`DELETE FROM discord6i_event_batches WHERE generation=$1`, `DELETE FROM discord6i_event_queue WHERE generation=$1`, `DELETE FROM discord6i_event_cursors WHERE generation=$1`, `DELETE FROM discord6i_messages WHERE generation=$1`, `DELETE FROM discord6i_access WHERE generation=$1`} {
 		if _, e = tx.Exec(ctx, q, sl.Generation); e != nil {
 			return e
 		}
 	}
-	_, e = tx.Exec(ctx, `UPDATE discord6i_slots SET room_id=next_room_id,next_room_id=NULL,generation=gen_random_uuid(),state='PROVISIONING',category_id=NULL,channels='{}',last_error=NULL,updated_at=now() WHERE generation=$1 AND state='CLEANING'`, sl.Generation)
+	tag, e := tx.Exec(ctx, `UPDATE discord6i_slots SET room_id=next_room_id,next_room_id=NULL,generation=gen_random_uuid(),state='PROVISIONING',category_id=NULL,channels='{}',last_error=NULL,updated_at=now() WHERE generation=$1 AND state='CLEANING'`, sl.Generation)
 	if e != nil {
 		return e
+	}
+	if tag.RowsAffected() != 1 {
+		return errStaleGeneration
 	}
 	return tx.Commit(ctx)
 }

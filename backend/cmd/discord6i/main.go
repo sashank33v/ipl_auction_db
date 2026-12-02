@@ -102,6 +102,16 @@ func main() {
 		return
 	}
 
+	if len(os.Args) == 2 && os.Args[1] == "--p8-check" {
+		q, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if e = store.CheckP8(q, cfg.GuildID); e != nil {
+			log.Fatal(e)
+		}
+		log.Print("PASS: P8 persistent lifecycle and delivery integrity")
+		return
+	}
+
 	metrics := &discord6i.Metrics{}
 	worker := &discord6i.Worker{Cfg: cfg, Store: store, Discord: client, Metrics: metrics}
 	api := discord6i.API{Cfg: cfg, Store: store, Discord: client}

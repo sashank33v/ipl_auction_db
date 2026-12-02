@@ -103,7 +103,12 @@ func equalPermissions(a, b []Overwrite) bool {
 func categoryName(sl Slot) string { return "arena-" + sl.Generation }
 func locate(ch []Channel, sl Slot) (*Channel, map[string]Channel, error) {
 	var cat *Channel
+	seen := map[string]bool{}
 	for _, v := range ch {
+		if !snowflake.MatchString(v.ID) || seen[v.ID] {
+			return nil, nil, errors.New("invalid or duplicate channel identity")
+		}
+		seen[v.ID] = true
 		if v.Name == categoryName(sl) || strings.HasSuffix(v.Name, " · "+categoryName(sl)) {
 			if v.Type != 4 || cat != nil {
 				return nil, nil, errors.New("ambiguous category")
