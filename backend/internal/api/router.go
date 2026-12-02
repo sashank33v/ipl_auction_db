@@ -28,6 +28,9 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 	r.Use(appmiddleware.Logger)
 	r.Use(appmiddleware.Recovery)
 
+	// Optional, loopback-only Discord presence bridge.
+	r.Get("/internal/discord6i/presence/{roomID}", realtimeHandler.Discord6IPresence)
+
 	// Player portraits are public static assets; no session is required.
 	photoHandler := playerPhotoHandler(playerPhotoDirectory())
 	r.Get("/assets/players/{filename}", photoHandler)
