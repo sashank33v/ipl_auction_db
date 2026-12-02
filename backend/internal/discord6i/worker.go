@@ -16,11 +16,14 @@ import (
 type Metrics struct {
 	Cycles, Failures, Provisioned, Reused, Messages, PermissionWrites atomic.Uint64
 	LastSuccess                                                       atomic.Int64
+	EventsCaptured, EventsDelivered, EventFailures, EventRateLimits   atomic.Uint64
+	EventPending                                                      atomic.Int64
 }
 
 func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	fmt.Fprintf(w, "arena_discord_cycles_total %d\narena_discord_failures_total %d\narena_discord_provisioned_total %d\narena_discord_reused_total %d\narena_discord_message_writes_total %d\narena_discord_permission_writes_total %d\narena_discord_last_success_unixtime %d\n", m.Cycles.Load(), m.Failures.Load(), m.Provisioned.Load(), m.Reused.Load(), m.Messages.Load(), m.PermissionWrites.Load(), m.LastSuccess.Load())
+	fmt.Fprintf(w, "arena_discord_events_captured_total %d\narena_discord_events_delivered_total %d\narena_discord_event_failures_total %d\narena_discord_event_rate_limits_total %d\narena_discord_events_pending %d\n", m.EventsCaptured.Load(), m.EventsDelivered.Load(), m.EventFailures.Load(), m.EventRateLimits.Load(), m.EventPending.Load())
 }
 
 type Worker struct {
@@ -53,21 +56,22 @@ func (w *Worker) Run(ctx context.Context) error {
 	w.presenceHTTP = &http.Client{Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	// Initial Discord outage is not a reason to terminate the web API or core.
 	for ctx.Err() == nil {
+		var one int
+		if e = conn.QueryRow(ctx, "SELECT 1").Scan(&one); e != nil {
+			return errors.New("Discord worker lock connection lost")
+		}
+		w.captureEvents(ctx)
 		if w.bot == "" {
 			id, e := w.Discord.CheckGuild(ctx, w.Cfg)
 			if e != nil {
 				w.Metrics.Failures.Add(1)
 				log.Printf("discord6i preflight failed (%T)", e)
-				if !sleep(ctx, 60*time.Second) {
+				if !sleep(ctx, 10*time.Second) {
 					break
 				}
 				continue
 			}
 			w.bot = id
-		}
-		var one int
-		if e = conn.QueryRow(ctx, "SELECT 1").Scan(&one); e != nil {
-			return errors.New("Discord worker lock connection lost")
 		}
 		w.cycle(ctx)
 		if !sleep(ctx, 5*time.Second) {
@@ -339,6 +343,19 @@ func (w *Worker) reconcile(ctx context.Context, sl Slot) error {
 	if sl.State == "PROVISIONING" {
 		w.Metrics.Provisioned.Add(1)
 	}
+	// Dashboard remains healthy even if append-only feed is throttled.
+	if e = w.deliverEvents(ctx, sl, ids["commentary"]); e != nil {
+		if statusIs(e, 429) {
+			w.Metrics.EventRateLimits.Add(1)
+		} else {
+			w.Metrics.EventFailures.Add(1)
+		}
+		if errors.Is(e, errAmbiguousEvent) {
+			log.Printf("discord6i event delivery blocked slot=%d: %s", sl.Number, e)
+		} else {
+			log.Printf("discord6i event delivery deferred slot=%d (%T)", sl.Number, e)
+		}
+	}
 	return nil
 }
 func (w *Worker) presence(ctx context.Context, room string) map[string]string {
@@ -424,4 +441,34 @@ func (w *Worker) upsert(ctx context.Context, sl Slot, ch string, p Panel) error 
 	}
 	w.Metrics.Messages.Add(1)
 	return w.Store.setMessage(ctx, sl.Generation, p.Key, ch, created.ID, digest)
+}
+
+func (w *Worker) captureEvents(ctx context.Context) {
+	q, c := context.WithTimeout(ctx, 3*time.Second)
+	slots, e := w.Store.slots(q, w.Cfg.GuildID)
+	c()
+	if e != nil {
+		w.Metrics.EventFailures.Add(1)
+		return
+	}
+	for _, sl := range slots {
+		if sl.State == "CLEANING" {
+			continue
+		}
+		q, c = context.WithTimeout(ctx, 5*time.Second)
+		n, e := w.Store.capture(q, sl)
+		c()
+		if e != nil {
+			w.Metrics.EventFailures.Add(1)
+			log.Printf("discord6i event capture failed slot=%d (%T)", sl.Number, e)
+		} else {
+			w.Metrics.EventsCaptured.Add(uint64(n))
+		}
+	}
+	q, c = context.WithTimeout(ctx, 2*time.Second)
+	defer c()
+	var pending int64
+	if e = w.Store.Pool.QueryRow(q, `SELECT count(*) FROM discord6i_event_queue q JOIN discord6i_slots s ON s.generation=q.generation WHERE s.guild_id=$1 AND q.delivered_at IS NULL`, w.Cfg.GuildID).Scan(&pending); e == nil {
+		w.Metrics.EventPending.Store(pending)
+	}
 }

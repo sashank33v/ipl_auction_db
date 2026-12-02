@@ -81,11 +81,11 @@ func (s Store) enable(ctx context.Context, user, room, guild string) error {
 	}
 	defer rollback(tx)
 	// Serialize the two-slot allocation per host, including concurrent requests.
-	var u, owner, status string
-	if e = tx.QueryRow(ctx, `SELECT id::text FROM users WHERE id=$1 FOR UPDATE`, user).Scan(&u); e != nil {
+	var owner, status string
+	if _, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('arena-discord6i-host:'||$1::text,0))`, user); e != nil {
 		return e
 	}
-	e = tx.QueryRow(ctx, `SELECT host_user_id::text,status FROM rooms WHERE id=$1 FOR SHARE`, room).Scan(&owner, &status)
+	e = tx.QueryRow(ctx, `SELECT host_user_id::text,status FROM rooms WHERE id=$1`, room).Scan(&owner, &status)
 	if errors.Is(e, pgx.ErrNoRows) || e == nil && owner != user {
 		return errForbidden
 	}
@@ -109,7 +109,7 @@ func (s Store) enable(ctx context.Context, user, room, guild string) error {
 		_, e = tx.Exec(ctx, `INSERT INTO discord6i_slots(host_id,slot,room_id,guild_id,state) VALUES($1,$2,$3,$4,'PROVISIONING')`, user, free, room, guild)
 	} else if errors.Is(e, pgx.ErrNoRows) {
 		var n int
-		e = tx.QueryRow(ctx, `SELECT slot FROM discord6i_slots WHERE host_id=$1 AND state='ARCHIVED' AND guild_id=$2 ORDER BY slot LIMIT 1 FOR UPDATE`, user, guild).Scan(&n)
+		e = tx.QueryRow(ctx, `SELECT slot FROM discord6i_slots WHERE host_id=$1 AND state='ARCHIVED' AND guild_id=$2 AND NOT EXISTS (SELECT 1 FROM discord6i_event_queue q WHERE q.generation=discord6i_slots.generation AND q.delivered_at IS NULL) AND NOT EXISTS (SELECT 1 FROM auction_events e WHERE e.room_id=discord6i_slots.room_id AND e.sequence_number>COALESCE((SELECT c.last_sequence FROM discord6i_event_cursors c WHERE c.generation=discord6i_slots.generation AND c.auction_id=e.auction_id),0)) ORDER BY slot LIMIT 1 FOR UPDATE`, user, guild).Scan(&n)
 		if errors.Is(e, pgx.ErrNoRows) {
 			return errQuota
 		}
@@ -289,7 +289,7 @@ func (s Store) reused(ctx context.Context, sl Slot) error {
 		return e
 	}
 	defer rollback(tx)
-	for _, q := range []string{`DELETE FROM discord6i_messages WHERE generation=$1`, `DELETE FROM discord6i_access WHERE generation=$1`} {
+	for _, q := range []string{`DELETE FROM discord6i_event_batches WHERE generation=$1`, `DELETE FROM discord6i_event_queue WHERE generation=$1`, `DELETE FROM discord6i_event_cursors WHERE generation=$1`, `DELETE FROM discord6i_messages WHERE generation=$1`, `DELETE FROM discord6i_access WHERE generation=$1`} {
 		if _, e = tx.Exec(ctx, q, sl.Generation); e != nil {
 			return e
 		}
@@ -326,7 +326,7 @@ func (s Store) moderate(ctx context.Context, host, room, user string, block bool
 	}
 	defer rollback(tx)
 	var owner string
-	e = tx.QueryRow(ctx, `SELECT host_user_id::text FROM rooms WHERE id=$1 FOR SHARE`, room).Scan(&owner)
+	e = tx.QueryRow(ctx, `SELECT host_user_id::text FROM rooms WHERE id=$1`, room).Scan(&owner)
 	if errors.Is(e, pgx.ErrNoRows) || e == nil && owner != host {
 		return errForbidden
 	}

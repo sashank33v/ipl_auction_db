@@ -27,7 +27,7 @@ func Test6IStoreIntegration(t *testing.T) {
 		t.Fatal("refusing nonlocal or non-test database")
 	}
 	pc.MaxConns = 5
-	ctx, c := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, c := context.WithTimeout(context.Background(), 90*time.Second)
 	defer c()
 	pool, e := pgxpool.NewWithConfig(ctx, pc)
 	if e != nil {
@@ -38,8 +38,8 @@ func Test6IStoreIntegration(t *testing.T) {
 	var users, rooms int
 	var version int64
 	var dirty bool
-	if e = pool.QueryRow(ctx, `SELECT version,dirty FROM schema_migrations`).Scan(&version, &dirty); e != nil || version != 11 || dirty {
-		t.Fatal("clean migration version 11 required")
+	if e = pool.QueryRow(ctx, `SELECT version,dirty FROM schema_migrations`).Scan(&version, &dirty); e != nil || version != 12 || dirty {
+		t.Fatal("clean migration version 12 required")
 	}
 	if e = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM users),(SELECT count(*) FROM rooms)`).Scan(&users, &rooms); e != nil || users != 0 || rooms != 0 {
 		t.Fatal("empty fixture database required")
@@ -178,5 +178,60 @@ func Test6IStoreIntegration(t *testing.T) {
 	}
 	if !found || len(next) != 2 {
 		t.Fatal("reuse failed")
+	}
+	// Synthetic committed event history in this disposable database only.
+	var target Slot
+	for _, v := range next {
+		if v.Room == third {
+			target = v
+		}
+	}
+	var auction string
+	if e = pool.QueryRow(ctx, `INSERT INTO auctions(room_id) VALUES($1) RETURNING id::text`, target.Room).Scan(&auction); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = pool.Exec(ctx, `INSERT INTO auction_events(room_id,auction_id,sequence_number,event_type,payload) SELECT $1,$2,n,'AUCTION_PAUSED','{}'::jsonb FROM generate_series(1,270) n`, target.Room, auction); e != nil {
+		t.Fatal(e)
+	}
+	for _, want := range []int{250, 20, 0} {
+		n, e := s.capture(ctx, target)
+		if e != nil || n != want {
+			t.Fatal("capture", n, want, e)
+		}
+	}
+	var pending int
+	if e = pool.QueryRow(ctx, `SELECT count(*) FROM discord6i_event_queue WHERE generation=$1`, target.Generation).Scan(&pending); e != nil || pending != 270 {
+		t.Fatal("journal count", pending, e)
+	}
+	b, e := s.batch(ctx, target, guild)
+	if e != nil || b == nil || b.first != 1 || b.last != 8 {
+		t.Fatal("first batch", b, e)
+	}
+	if e = s.markAttempt(ctx, b); e != nil {
+		t.Fatal(e)
+	}
+	b2, e := s.batch(ctx, target, guild)
+	if e != nil || b2 == nil || b2.attempted == nil || b2.marker() != b.marker() {
+		t.Fatal("restart batch mismatch", e)
+	}
+	if e = s.acknowledge(ctx, b2, member); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.acknowledge(ctx, b2, member); e == nil {
+		t.Fatal("duplicate acknowledgement accepted")
+	}
+	b3, e := s.batch(ctx, target, guild)
+	if e != nil || b3 == nil || b3.first != 9 {
+		t.Fatal("delivery order", e)
+	}
+	if _, e = pool.Exec(ctx, `INSERT INTO auction_events(room_id,auction_id,sequence_number,event_type,payload) VALUES($1,$2,272,'AUCTION_PAUSED','{}')`, target.Room, auction); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.capture(ctx, target); e == nil {
+		t.Fatal("gap not detected")
+	}
+	var cursor int64
+	if e = pool.QueryRow(ctx, `SELECT last_sequence FROM discord6i_event_cursors WHERE generation=$1`, target.Generation).Scan(&cursor); e != nil || cursor != 270 {
+		t.Fatal("gap advanced cursor", cursor, e)
 	}
 }

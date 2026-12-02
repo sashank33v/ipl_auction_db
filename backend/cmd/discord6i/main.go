@@ -51,13 +51,28 @@ func main() {
 	defer pool.Close()
 	q, c := context.WithTimeout(ctx, 5*time.Second)
 	var ok bool
-	e = pool.QueryRow(q, `SELECT to_regclass('discord6i_slots') IS NOT NULL`).Scan(&ok)
+	e = pool.QueryRow(q, `SELECT to_regclass('discord6i_event_batches') IS NOT NULL`).Scan(&ok)
 	c()
 	if e != nil || !ok {
-		log.Fatal("Discord migration 000011 required")
+		log.Fatal("Discord migration 000012 required")
 	}
 	client := discord6i.NewClient(cfg.BotToken)
 	store := discord6i.Store{Pool: pool}
+	q, c = context.WithTimeout(ctx, 5*time.Second)
+	e = store.VerifyBoundary(q)
+	c()
+	if e != nil {
+		log.Fatal(e)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--p1-check" {
+		q, c := context.WithTimeout(ctx, 15*time.Second)
+		defer c()
+		if e = store.CheckP1(q, cfg.GuildID); e != nil {
+			log.Fatal(e)
+		}
+		log.Print("PASS: restricted role, core write denied, live projections readable")
+		return
+	}
 	metrics := &discord6i.Metrics{}
 	worker := &discord6i.Worker{Cfg: cfg, Store: store, Discord: client, Metrics: metrics}
 	api := discord6i.API{Cfg: cfg, Store: store, Discord: client}
