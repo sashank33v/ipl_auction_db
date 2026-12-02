@@ -28,6 +28,7 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer fmt.Fprintf(w, "arena_discord_media_cache_hits_total %d\narena_discord_media_cache_misses_total %d\narena_discord_media_fallback_total %d\narena_discord_media_uploads_total %d\narena_discord_media_retained_total %d\n", m.Media.hits.Load(), m.Media.misses.Load(), m.Media.fallback.Load(), m.Media.uploads.Load(), m.Media.retained.Load())
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	m.Interaction.write(w)
+	fmt.Fprintln(w, "arena_discord_commentary_engine_version 6")
 	fmt.Fprintf(w, "arena_discord_cycles_total %d\narena_discord_failures_total %d\narena_discord_provisioned_total %d\narena_discord_reused_total %d\narena_discord_message_writes_total %d\narena_discord_permission_writes_total %d\narena_discord_last_success_unixtime %d\n", m.Cycles.Load(), m.Failures.Load(), m.Provisioned.Load(), m.Reused.Load(), m.Messages.Load(), m.PermissionWrites.Load(), m.LastSuccess.Load())
 	fmt.Fprintf(w, "arena_discord_events_captured_total %d\narena_discord_events_delivered_total %d\narena_discord_event_failures_total %d\narena_discord_event_rate_limits_total %d\narena_discord_events_pending %d\n", m.EventsCaptured.Load(), m.EventsDelivered.Load(), m.EventFailures.Load(), m.EventRateLimits.Load(), m.EventPending.Load())
 }

@@ -52,7 +52,7 @@ func celebrationKinds(events []celebrationEvent, first, last int64) []string {
 		}
 		in := e.Seq >= first
 		switch e.Kind {
-		case "PLAYER_NOMINATED", "UNSOLD_PLAYER_NOMINATED":
+		case "PLAYER_NOMINATED":
 			if e.Category != "" {
 				if in && e.Category != prevCat {
 					add("category")

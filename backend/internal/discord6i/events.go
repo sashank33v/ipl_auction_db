@@ -17,9 +17,9 @@ const captureLimit = 250
 const batchLimit = 8
 
 type journalEvent struct {
-	seq                    int64
-	id, kind, player, team string
-	raw                    json.RawMessage
+	seq                                        int64
+	id, kind, player, team, category, playerID string
+	raw                                        json.RawMessage
 }
 
 // Cursor and journal advance atomically from committed rows. No core outbox claim,
@@ -45,14 +45,14 @@ func (s Store) capture(ctx context.Context, sl Slot) (int, error) {
 	if e = tx.QueryRow(ctx, `SELECT last_sequence FROM discord6i_event_cursors WHERE generation=$1 AND auction_id=$2 FOR UPDATE`, sl.Generation, auction).Scan(&cursor); e != nil {
 		return 0, e
 	}
-	rows, e := tx.Query(ctx, `SELECT e.sequence_number,e.id::text,e.event_type,e.payload,COALESCE(p.full_name,''),COALESCE(t.franchise_code,'') FROM auction_events e LEFT JOIN room_players rp ON rp.room_id=e.room_id AND rp.id::text=e.payload->>'room_player_id' LEFT JOIN players p ON p.id=rp.player_id LEFT JOIN teams t ON t.room_id=e.room_id AND t.id::text=e.payload->>'team_id' WHERE e.auction_id=$1 AND e.room_id=$2 AND e.sequence_number>$3 ORDER BY e.sequence_number LIMIT $4`, auction, sl.Room, cursor, captureLimit)
+	rows, e := tx.Query(ctx, `SELECT e.sequence_number,e.id::text,e.event_type,e.payload,COALESCE(p.full_name,''),COALESCE(t.franchise_code,''),COALESCE(p.auction_category,''),COALESCE(e.payload->>'room_player_id','') FROM auction_events e LEFT JOIN room_players rp ON rp.room_id=e.room_id AND rp.id::text=e.payload->>'room_player_id' LEFT JOIN players p ON p.id=rp.player_id LEFT JOIN teams t ON t.room_id=e.room_id AND t.id::text=e.payload->>'team_id' WHERE e.auction_id=$1 AND e.room_id=$2 AND e.sequence_number>$3 ORDER BY e.sequence_number LIMIT $4`, auction, sl.Room, cursor, captureLimit)
 	if e != nil {
 		return 0, e
 	}
 	var events []journalEvent
 	for rows.Next() {
 		var v journalEvent
-		if e = rows.Scan(&v.seq, &v.id, &v.kind, &v.raw, &v.player, &v.team); e != nil {
+		if e = rows.Scan(&v.seq, &v.id, &v.kind, &v.raw, &v.player, &v.team, &v.category, &v.playerID); e != nil {
 			rows.Close()
 			return 0, e
 		}
@@ -63,11 +63,18 @@ func (s Store) capture(ctx context.Context, sl Slot) (int, error) {
 	if e != nil {
 		return 0, e
 	}
+	if len(events) == 0 {
+		return 0, tx.Commit(ctx)
+	}
+	narrator, e := seedCommentary6(ctx, tx, sl.Room, auction, cursor)
+	if e != nil {
+		return 0, e
+	}
 	for _, v := range events {
 		if v.seq != cursor+1 {
 			return 0, fmt.Errorf("event sequence gap after %d", cursor)
 		}
-		line, e := eventLine(v.seq, v.kind, v.raw, v.player, v.team)
+		line, e := narrator.observe(narrationEvent6{seq: v.seq, kind: v.kind, player: v.player, team: v.team, category: v.category, playerID: v.playerID, raw: v.raw}, true)
 		if e != nil {
 			return 0, e
 		}
@@ -95,9 +102,9 @@ func (b eventBatch) marker() string {
 	return fmt.Sprintf("Arena events • %s", hash(fmt.Sprintf("%s:%s:%d:%d", b.gen, b.auction, b.first, b.last))[:32])
 }
 func (b eventBatch) message() Message {
-	title := "Auction event"
+	title := "Auction commentary"
 	if b.first != b.last {
-		title = "Auction catch-up"
+		title = "Auction commentary · catch-up"
 	}
 	return Message{Embeds: []Embed{{Title: title, Description: b.body, Footer: map[string]string{"text": b.marker()}}}, Allowed: map[string][]string{"parse": {}}, Nonce: hash(b.marker())[:24], Enforce: true}
 }
@@ -287,7 +294,7 @@ func (w *Worker) deliverEvents(ctx context.Context, sl Slot, ch string) error {
 			e = w.Discord.json(ctx, "POST", channelPath(ch)+"/messages", b.message(), &created)
 		}
 		if e != nil {
-			if errors.Is(e, context.Canceled) || errors.Is(e, context.DeadlineExceeded) || statusIs(e, 429) || statusIs(e, 400) || statusIs(e, 413) || statusIs(e, 401) || statusIs(e, 403) || statusIs(e, 404) {
+			if statusIs(e, 429) || statusIs(e, 400) || statusIs(e, 413) || statusIs(e, 401) || statusIs(e, 403) || statusIs(e, 404) {
 				q, c := context.WithTimeout(context.Background(), 2*time.Second)
 				defer c()
 				if x := w.Store.clearAttempt(q, b); x != nil {
@@ -303,4 +310,28 @@ func (w *Worker) deliverEvents(ctx context.Context, sl Slot, ch string) error {
 		w.Metrics.EventsDelivered.Add(uint64(b.last - b.first + 1))
 	}
 	return nil
+}
+
+// Rebuild from the committed prefix. No previous narration or delivered row is rewritten.
+// Streaming avoids storing the history in memory; P9 measures full DB replay cost.
+func seedCommentary6(ctx context.Context, tx pgx.Tx, room, auction string, cursor int64) (*commentary6, error) {
+	c := newCommentary6()
+	if cursor == 0 {
+		return c, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT e.sequence_number,e.event_type,e.payload,COALESCE(p.full_name,''),COALESCE(t.franchise_code,''),COALESCE(p.auction_category,''),COALESCE(e.payload->>'room_player_id','') FROM auction_events e LEFT JOIN room_players rp ON rp.room_id=e.room_id AND rp.id::text=e.payload->>'room_player_id' LEFT JOIN players p ON p.id=rp.player_id LEFT JOIN teams t ON t.room_id=e.room_id AND t.id::text=e.payload->>'team_id' WHERE e.room_id=$1 AND e.auction_id=$2 AND e.sequence_number<=$3 ORDER BY e.sequence_number`, room, auction, cursor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var v narrationEvent6
+		if err = rows.Scan(&v.seq, &v.kind, &v.raw, &v.player, &v.team, &v.category, &v.playerID); err != nil {
+			return nil, err
+		}
+		if _, err = c.observe(v, false); err != nil {
+			return nil, err
+		}
+	}
+	return c, rows.Err()
 }

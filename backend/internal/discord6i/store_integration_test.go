@@ -324,4 +324,75 @@ func Test6IStoreIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	t.Log("P4 PASS: repeat nomination, 61 accepted bids beyond recent window, 2 bidders, bounded ladder, last outcome, stale round rejected")
+	// P6: fresh companion journal in the other disposable fixture room.
+	// The explicit empty local test DB guard at the top of this test is mandatory.
+	// Seed only the synthetic master player while its permanent dataset lock is disabled
+	// inside one transaction; restore the trigger before committing.
+	var p6slot Slot
+	for _, v := range next {
+		if v.Generation != target.Generation {
+			p6slot = v
+		}
+	}
+	if p6slot.Room == "" {
+		t.Fatal("P6 fixture slot missing")
+	}
+	var p6auction, master, rp, participant, team string
+	tx6, e := pool.Begin(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer rollback(tx6)
+	if _, e = tx6.Exec(ctx, `ALTER TABLE players DISABLE TRIGGER protect_master_players_trigger`); e != nil {
+		t.Fatal(e)
+	}
+	if e = tx6.QueryRow(ctx, `INSERT INTO players(full_name,country,role,base_price,auction_category) VALUES('P6 Fixture Player','India','BATTER',2.00,'CAPPED_BATTER') RETURNING id::text`).Scan(&master); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = tx6.Exec(ctx, `ALTER TABLE players ENABLE TRIGGER protect_master_players_trigger`); e != nil {
+		t.Fatal(e)
+	}
+	if e = tx6.QueryRow(ctx, `INSERT INTO room_players(room_id,player_id,base_price) VALUES($1,$2,2.00) RETURNING id::text`, p6slot.Room, master).Scan(&rp); e != nil {
+		t.Fatal(e)
+	}
+	if e = tx6.QueryRow(ctx, `INSERT INTO room_participants(room_id,user_id) VALUES($1,$2) RETURNING id::text`, p6slot.Room, guest).Scan(&participant); e != nil {
+		t.Fatal(e)
+	}
+	if e = tx6.QueryRow(ctx, `INSERT INTO teams(room_id,participant_id,franchise_code,franchise_name) VALUES($1,$2,'MI','Mumbai Indians') RETURNING id::text`, p6slot.Room, participant).Scan(&team); e != nil {
+		t.Fatal(e)
+	}
+	if e = tx6.QueryRow(ctx, `INSERT INTO auctions(room_id) VALUES($1) RETURNING id::text`, p6slot.Room).Scan(&p6auction); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = tx6.Exec(ctx, `INSERT INTO auction_events(room_id,auction_id,sequence_number,event_type,payload) VALUES ($1,$2,1,'PLAYER_NOMINATED',jsonb_build_object('room_player_id',$3::text,'round_type','MAIN','round_number',1)),($1,$2,2,'BID_ACCEPTED',jsonb_build_object('room_player_id',$3::text,'team_id',$4::text,'amount','2.00'))`, p6slot.Room, p6auction, rp, team); e != nil {
+		t.Fatal(e)
+	}
+	if e = tx6.Commit(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if n, err := s.capture(ctx, p6slot); err != nil || n != 2 {
+		t.Fatal("P6 first capture", n, err)
+	}
+	var lineBefore string
+	if e = pool.QueryRow(ctx, `SELECT line FROM discord6i_event_queue WHERE generation=$1 AND sequence=2`, p6slot.Generation).Scan(&lineBefore); e != nil || !strings.Contains(lineBefore, "P6 Fixture Player") || !strings.Contains(lineBefore, "₹2.00 Cr") || !strings.Contains(lineBefore, "First call of the nomination") {
+		t.Fatal("P6 opening bid narration", lineBefore, e)
+	}
+	if _, e = pool.Exec(ctx, `INSERT INTO auction_events(room_id,auction_id,sequence_number,event_type,payload) VALUES ($1,$2,3,'BID_ACCEPTED',jsonb_build_object('room_player_id',$3::text,'team_id',$4::text,'amount','2.10')),($1,$2,4,'PLAYER_SOLD',jsonb_build_object('room_player_id',$3::text,'team_id',$4::text,'purchase_price','2.10'))`, p6slot.Room, p6auction, rp, team); e != nil {
+		t.Fatal(e)
+	}
+	if n, err := s.capture(ctx, p6slot); err != nil || n != 2 {
+		t.Fatal("P6 resumed capture", n, err)
+	}
+	if n, err := s.capture(ctx, p6slot); err != nil || n != 0 {
+		t.Fatal("P6 duplicate capture", n, err)
+	}
+	var lineAfter, sale string
+	if e = pool.QueryRow(ctx, `SELECT line FROM discord6i_event_queue WHERE generation=$1 AND sequence=2`, p6slot.Generation).Scan(&lineAfter); e != nil || lineBefore != lineAfter {
+		t.Fatal("P6 original journal row changed", e)
+	}
+	if e = pool.QueryRow(ctx, `SELECT line FROM discord6i_event_queue WHERE generation=$1 AND sequence=4`, p6slot.Generation).Scan(&sale); e != nil || !strings.Contains(sale, "SOLD ·") || !strings.Contains(sale, "₹2.10 Cr") {
+		t.Fatal("P6 sale narration", sale, e)
+	}
+	t.Log("P6 PASS: real fixture metadata, context reconstruction, immutable journal and idempotent capture")
+
 }
