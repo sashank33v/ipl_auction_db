@@ -221,19 +221,13 @@ func (m *Media) decorate(ctx context.Context, s State, panels []Panel) []Panel {
 				if len(badge.Data) == 0 {
 					badge = builtin(strings.ToLower(b.Code) + "-badge.png")
 				}
-				banner := m.artwork(b.Code, "banner")
-				if len(banner.Data) == 0 {
-					banner = m.artwork(b.Code, "stadium")
-				}
-				if len(banner.Data) == 0 {
-					banner = builtin(strings.ToLower(b.Code) + "-banner.png")
-				}
-				p.Files = append(p.Files, badge, banner)
-				if jersey := m.artwork(b.Code, "jersey"); len(jersey.Data) > 0 {
-					p.Files = append(p.Files, jersey)
-				}
+				// Current branding policy: original crest and stadium only. No jersey or composite banner.
+				p.Files = append(p.Files, badge)
 				e.Thumbnail = &Thumbnail{"attachment://" + badge.Name}
-				e.Image = &Thumbnail{"attachment://" + banner.Name}
+				if stadium := m.artwork(b.Code, "stadium"); len(stadium.Data) > 0 {
+					p.Files = append(p.Files, stadium)
+					e.Image = &Thumbnail{"attachment://" + stadium.Name}
+				}
 				break
 			}
 		}

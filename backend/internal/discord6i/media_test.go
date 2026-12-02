@@ -98,6 +98,16 @@ func TestP2BrandOverrideAndDecorate(t *testing.T) {
 	if e := os.WriteFile(filepath.Join(root, "PBKS", "logo.png"), b, 0600); e != nil {
 		t.Fatal(e)
 	}
+	// Both files exist, but only the stadium may be displayed.
+	if e := os.WriteFile(filepath.Join(root, "PBKS", "stadium.png"), b, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(root, "PBKS", "jersey.png"), b, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(root, "PBKS", "banner.png"), b, 0600); e != nil {
+		t.Fatal(e)
+	}
 	defaultPhoto, _ := base64.StdEncoding.DecodeString("UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoEAAQAAUAmJaACdLoB+AADsAD+8ut//NgVzXPv9//S4P0uD9Lg/9KQAAA=")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/assets/players/default-player.webp" {
@@ -112,6 +122,9 @@ func TestP2BrandOverrideAndDecorate(t *testing.T) {
 	p := m.decorate(context.Background(), state, render(state, ""))
 	if len(p) != 4 || len(p[0].Files) != 1 || !bytes.Equal(p[0].Files[0].Data, defaultPhoto) || len(p[2].Files) != 2 || p[2].Body.Embeds[0].Color != franchiseBrands["PBKS"].Color || !bytes.Equal(p[2].Files[0].Data, b) {
 		t.Fatal("incorrect decoration")
+	}
+	if !strings.HasPrefix(p[2].Files[1].Name, "pbks-stadium-") {
+		t.Fatal("stadium must replace composite and jersey")
 	}
 	for _, v := range p {
 		if !validPanel(v) {

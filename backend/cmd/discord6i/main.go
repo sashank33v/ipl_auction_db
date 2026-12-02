@@ -82,6 +82,16 @@ func main() {
 		log.Print("PASS: media inventory and live Discord attachment metadata verified")
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--p3-check" {
+		q, c := context.WithTimeout(ctx, 60*time.Second)
+		defer c()
+		if e = store.CheckP3(q, cfg, client); e != nil {
+			log.Fatal(e)
+		}
+		log.Print("PASS: P3 native components and read-only source authorization")
+		return
+	}
+
 	metrics := &discord6i.Metrics{}
 	worker := &discord6i.Worker{Cfg: cfg, Store: store, Discord: client, Metrics: metrics}
 	api := discord6i.API{Cfg: cfg, Store: store, Discord: client}

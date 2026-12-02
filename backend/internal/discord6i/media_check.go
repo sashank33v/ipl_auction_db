@@ -62,16 +62,19 @@ func (s Store) CheckP2(ctx context.Context, cfg Config, c *Client) error {
 	if len(urls) == 0 || missing != 0 || other != 0 {
 		return errors.New("eligible player photo references are not all readable")
 	}
-	logos, banners := 0, 0
+	logos, stadiums := 0, 0
 	for code := range franchiseBrands {
 		if len(m.artwork(code, "logo").Data) > 0 {
 			logos++
 		}
-		if len(m.artwork(code, "banner").Data) > 0 {
-			banners++
+		if len(m.artwork(code, "stadium").Data) > 0 {
+			stadiums++
 		}
 	}
-	fmt.Printf("Franchise identities=%d authorised local logo overrides=%d banner overrides=%d (remaining use illustrations)\n", len(franchiseBrands), logos, banners)
+	fmt.Printf("Franchise identities=%d authorised local logo overrides=%d stadium overrides=%d (jerseys disabled)\n", len(franchiseBrands), logos, stadiums)
+	if logos != len(franchiseBrands) || stadiums != len(franchiseBrands) {
+		return errors.New("all ten reviewed logo and stadium overrides required for P3 visual smoke")
+	}
 	bot, e := c.bot(ctx)
 	if e != nil {
 		return e
@@ -113,6 +116,11 @@ func (s Store) CheckP2(ctx context.Context, cfg Config, c *Client) error {
 				return errors.New("unexpected media panel identity")
 			}
 			got := receiptAttachments(ch, v)
+			for _, a := range got {
+				if strings.Contains(a.Filename, "-jersey-") || strings.Contains(a.Filename, "-banner-") {
+					return errors.New("legacy jersey or composite banner still attached; allow reconciliation")
+				}
+			}
 			if !mediaReceiptOK(p.Files, got) {
 				return fmt.Errorf("media attachment missing on %s panel: expected=%d explicit=%d embeds=%d recognised=%d; inspect companion logs", strings.SplitN(p.Key, "-", 2)[0], len(p.Files), len(v.Attachments), len(v.Embeds), len(got))
 			}

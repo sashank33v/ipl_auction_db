@@ -21,11 +21,13 @@ type Metrics struct {
 	EventsCaptured, EventsDelivered, EventFailures, EventRateLimits   atomic.Uint64
 	EventPending                                                      atomic.Int64
 	Media                                                             mediaStats
+	Interaction                                                       InteractionMetrics
 }
 
 func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer fmt.Fprintf(w, "arena_discord_media_cache_hits_total %d\narena_discord_media_cache_misses_total %d\narena_discord_media_fallback_total %d\narena_discord_media_uploads_total %d\narena_discord_media_retained_total %d\n", m.Media.hits.Load(), m.Media.misses.Load(), m.Media.fallback.Load(), m.Media.uploads.Load(), m.Media.retained.Load())
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+	m.Interaction.write(w)
 	fmt.Fprintf(w, "arena_discord_cycles_total %d\narena_discord_failures_total %d\narena_discord_provisioned_total %d\narena_discord_reused_total %d\narena_discord_message_writes_total %d\narena_discord_permission_writes_total %d\narena_discord_last_success_unixtime %d\n", m.Cycles.Load(), m.Failures.Load(), m.Provisioned.Load(), m.Reused.Load(), m.Messages.Load(), m.PermissionWrites.Load(), m.LastSuccess.Load())
 	fmt.Fprintf(w, "arena_discord_events_captured_total %d\narena_discord_events_delivered_total %d\narena_discord_event_failures_total %d\narena_discord_event_rate_limits_total %d\narena_discord_events_pending %d\n", m.EventsCaptured.Load(), m.EventsDelivered.Load(), m.EventFailures.Load(), m.EventRateLimits.Load(), m.EventPending.Load())
 }
@@ -59,6 +61,13 @@ func (w *Worker) Run(ctx context.Context) error {
 		defer cancel()
 		_, _ = conn.Exec(c, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, "arena-discord6i:"+w.Cfg.GuildID)
 	}()
+	gatewayCtx, gatewayCancel := context.WithCancel(ctx)
+	gatewayDone := make(chan struct{})
+	go func() {
+		defer close(gatewayDone)
+		(&InteractionGateway{Cfg: w.Cfg, Store: w.Store, Metrics: &w.Metrics.Interaction}).Run(gatewayCtx)
+	}()
+	defer func() { gatewayCancel(); <-gatewayDone }()
 	w.media = newMedia(w.Cfg.CoreURL, os.Getenv("DISCORD_BRAND_ASSET_DIR"), &w.Metrics.Media)
 	w.presenceHTTP = &http.Client{Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	// Initial Discord outage is not a reason to terminate the web API or core.
@@ -339,6 +348,9 @@ func (w *Worker) reconcile(ctx context.Context, sl Slot) error {
 	}
 	state.Presence = w.presence(ctx, sl.Room)
 	panels := render(state, w.Cfg.ImageOrigin)
+	for i := range panels {
+		addControls(&panels[i], sl.Generation, state)
+	}
 	if w.media != nil {
 		panels = w.media.decorate(ctx, state, panels)
 	}

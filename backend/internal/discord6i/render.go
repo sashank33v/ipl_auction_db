@@ -20,11 +20,12 @@ type Thumbnail struct {
 	URL string `json:"url"`
 }
 type Message struct {
-	Content string              `json:"content"`
-	Embeds  []Embed             `json:"embeds"`
-	Allowed map[string][]string `json:"allowed_mentions"`
-	Nonce   string              `json:"nonce,omitempty"`
-	Enforce bool                `json:"enforce_nonce,omitempty"`
+	Content    string              `json:"content"`
+	Components []Component         `json:"components,omitempty"`
+	Embeds     []Embed             `json:"embeds"`
+	Allowed    map[string][]string `json:"allowed_mentions"`
+	Nonce      string              `json:"nonce,omitempty"`
+	Enforce    bool                `json:"enforce_nonce,omitempty"`
 }
 type Panel struct {
 	Key, Channel string

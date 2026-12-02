@@ -121,6 +121,54 @@ func Test6IStoreIntegration(t *testing.T) {
 	if e = s.moderate(ctx, hostID, sl.Room, guest, false); e != nil {
 		t.Fatal(e)
 	}
+	// P3 exact-source authorization against real disposable PostgreSQL fixtures.
+	chID, messageID, catID := "100000000000000010", "100000000000000011", "100000000000000012"
+	if e = s.resources(ctx, sl, catID, map[string]string{"live-auction": chID}); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.access(ctx, sl, []string{member}); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.setMessage(ctx, sl.Generation, "live", chID, messageID, "fixture"); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.ready(ctx, sl, false, nil); e != nil {
+		t.Fatal(e)
+	}
+	checkMember := func(gen, gid, ch, msg, who, key string, want bool) {
+		t.Helper()
+		r, u, err := s.interactionMember(ctx, gen, gid, ch, msg, who, key)
+		if want {
+			if err != nil || r != sl.Room || u != guest {
+				t.Fatal("authorized lookup failed", err)
+			}
+		} else if !errors.Is(err, errForbidden) {
+			t.Fatal("forbidden lookup", err)
+		}
+	}
+	checkMember(sl.Generation, guild, chID, messageID, member, "live", true)
+	checkMember(slots[1].Generation, guild, chID, messageID, member, "live", false)
+	checkMember(sl.Generation, bot, chID, messageID, member, "live", false)
+	checkMember(sl.Generation, guild, catID, messageID, member, "live", false)
+	checkMember(sl.Generation, guild, chID, catID, member, "live", false)
+	checkMember(sl.Generation, guild, chID, messageID, bot, "live", false)
+	checkMember(sl.Generation, guild, chID, messageID, member, "teams", false)
+	if e = s.moderate(ctx, hostID, sl.Room, guest, true); e != nil {
+		t.Fatal(e)
+	}
+	checkMember(sl.Generation, guild, chID, messageID, member, "live", false)
+	if e = s.moderate(ctx, hostID, sl.Room, guest, false); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.unlink(ctx, guest); e != nil {
+		t.Fatal(e)
+	}
+	checkMember(sl.Generation, guild, chID, messageID, member, "live", false)
+	if e = s.link(ctx, guest, member); e != nil {
+		t.Fatal(e)
+	}
+	checkMember(sl.Generation, guild, chID, messageID, member, "live", true)
+
 	token, e := s.createState(ctx, guest, "session-hash")
 	if e != nil {
 		t.Fatal(e)
@@ -166,6 +214,8 @@ func Test6IStoreIntegration(t *testing.T) {
 	if e = s.reused(ctx, cleaning); e != nil {
 		t.Fatal(e)
 	}
+	checkMember(sl.Generation, guild, chID, messageID, member, "live", false)
+
 	next, e := s.slots(ctx, guild)
 	if e != nil {
 		t.Fatal(e)
