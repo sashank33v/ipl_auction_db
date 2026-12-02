@@ -3,6 +3,7 @@ package discord6i
 import (
 	"context"
 	"errors"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net"
 	"os"
@@ -284,4 +285,43 @@ func Test6IStoreIntegration(t *testing.T) {
 	if e = pool.QueryRow(ctx, `SELECT last_sequence FROM discord6i_event_cursors WHERE generation=$1`, target.Generation).Scan(&cursor); e != nil || cursor != 270 {
 		t.Fatal("gap advanced cursor", cursor, e)
 	}
+
+	// P4 fixture: repeat nomination, shortlist, >40 accepted bids, unrelated events.
+	// This is intentionally synthetic history in the disposable DB, never in live auction.
+	player := target.Room
+	bidder := hostID
+	if _, e = pool.Exec(ctx, `INSERT INTO auction_events(room_id,auction_id,sequence_number,event_type,payload) VALUES
+ ($1,$2,273,'PLAYER_NOMINATED',jsonb_build_object('room_player_id',$3::text,'round_number',1,'round_type','MAIN')),
+ ($1,$2,274,'BID_ACCEPTED',jsonb_build_object('room_player_id',$3::text,'team_id',$4::text,'amount','2.00')),
+ ($1,$2,275,'PLAYER_UNSOLD',jsonb_build_object('room_player_id',$3::text)),
+ ($1,$2,276,'UNSOLD_PLAYER_NOMINATED',jsonb_build_object('room_player_id',$3::text,'round_number',2)),
+ ($1,$2,277,'PLAYER_NOMINATED',jsonb_build_object('room_player_id',$3::text,'round_number',2,'round_type','UNSOLD'))`, target.Room, auction, player, bidder); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = pool.Exec(ctx, `INSERT INTO auction_events(room_id,auction_id,sequence_number,event_type,payload) SELECT $1,$2,n,'BID_ACCEPTED',jsonb_build_object('room_player_id',$3::text,'team_id',CASE WHEN n%2=0 THEN $4::text ELSE $5::text END,'amount',(2+(n-278)*0.1)::numeric(6,2)::text) FROM generate_series(278,338) n`, target.Room, auction, player, bidder, guest); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = pool.Exec(ctx, `INSERT INTO auction_events(room_id,auction_id,sequence_number,event_type,payload) SELECT $1,$2,n,'AUCTION_PAUSED','{}'::jsonb FROM generate_series(339,390) n`, target.Room, auction); e != nil {
+		t.Fatal(e)
+	}
+	tx, e := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer rollback(tx)
+	state := State{Room: target.Room, Auction: auction, Round: 2, RoundType: "UNSOLD", Current: &Player{ID: player}, Sequence: 390}
+	if e = loadLive4(ctx, tx, &state); e != nil {
+		t.Fatal(e)
+	}
+	if !state.Battle.Known || state.Battle.Nomination != 277 || state.Battle.Total != 61 || state.Battle.Bidders != 2 || len(state.Battle.Recent) != 15 || state.Battle.Recent[14].Seq != 338 || state.LastOutcome == nil || state.LastOutcome.Seq != 275 {
+		t.Fatal("P4 nomination boundary / full count mismatch", state.Battle, state.LastOutcome)
+	}
+	wrong := State{Room: target.Room, Auction: auction, Round: 1, RoundType: "MAIN", Current: &Player{ID: player}, Sequence: 390}
+	if e = loadLive4(ctx, tx, &wrong); e != nil || wrong.Battle.Known {
+		t.Fatal("old round history accepted", e)
+	}
+	if e = tx.Commit(ctx); e != nil {
+		t.Fatal(e)
+	}
+	t.Log("P4 PASS: repeat nomination, 61 accepted bids beyond recent window, 2 bidders, bounded ladder, last outcome, stale round rejected")
 }

@@ -8,7 +8,18 @@ import (
 	"unicode/utf8"
 )
 
+type EmbedAuthor4 struct {
+	Name    string `json:"name"`
+	IconURL string `json:"icon_url,omitempty"`
+}
+type EmbedField4 struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Inline bool   `json:"inline"`
+}
 type Embed struct {
+	Fields      []EmbedField4     `json:"fields,omitempty"`
+	Author      *EmbedAuthor4     `json:"author,omitempty"`
 	Title       string            `json:"title"`
 	Description string            `json:"description"`
 	Thumbnail   *Thumbnail        `json:"thumbnail,omitempty"`
@@ -81,90 +92,12 @@ func panel(key, ch, title, desc, photo string) Panel {
 	return Panel{Key: key, Channel: ch, Body: Message{Content: "", Embeds: []Embed{e}, Allowed: map[string][]string{"parse": {}}}}
 }
 func render(s State, origin string) []Panel {
-	name := clean(s.Name)
-	live := fmt.Sprintf("**Room:** %s · %s\n**Auction:** %s · %s round %d\n**Participants:** %d/%d\n**Committed sequence:** %d\n", name, clean(s.RoomStatus), clean(s.Status), val(s.RoundType), s.Round, s.Participants, s.Capacity, s.Sequence)
-	if s.UnsoldPhase != "" {
-		live += "**Unsold phase:** " + clean(s.UnsoldPhase) + "\n"
-	}
 	photo := ""
-	leader := "—"
-	for _, t := range s.Teams {
-		if t.ID == s.Leader {
-			leader = clean(t.Code)
-		}
+	if s.Current != nil {
+		photo = imageURL(s.Current.Image, origin)
 	}
-	if p := s.Current; p != nil {
-		live += fmt.Sprintf("\n**Current player:** %s\n%s · %s · %s\n**Base:** ₹%s Cr · **Current bid:** %s\n**Leader:** %s · **Next minimum:** ₹%s Cr · **Increment:** ₹%s Cr\n", clean(p.Name), clean(p.Role), clean(p.Country), clean(p.Category), val(p.Base), money(s.Bid), leader, val(s.Next), val(s.Increment))
-		photo = imageURL(p.Image, origin)
-		if s.Status == "ACTIVE" && s.Deadline != nil {
-			live += fmt.Sprintf("**Deadline:** <t:%d:R> (<t:%d:T>)\n", s.Deadline.Unix(), s.Deadline.Unix())
-		}
-		if s.Skip != nil {
-			live += fmt.Sprintf("**Smart Skip:** %d votes · %d required · %d remaining\n", s.Skip.VoteCount, s.Skip.RequiredVotes, s.Skip.RemainingVotes)
-			for _, m := range s.Skip.Members {
-				code := ""
-				for _, t := range s.Teams {
-					if t.ID == m.Team {
-						code = clean(t.Code)
-						break
-					}
-				}
-				if code == "" {
-					continue
-				}
-				state := "waiting"
-				if !m.Required {
-					state = "leader / not required"
-				} else if m.Voted {
-					state = "skipped"
-				}
-				if m.CancelUsed {
-					state += " · cancel used"
-				}
-				live += fmt.Sprintf("%s: %s\n", code, state)
-			}
-		}
-	}
-	counts := map[string]int{}
-	category := map[string]int{}
-	totalCat := 0
-	var upcoming []string
-	for _, p := range s.Players {
-		counts[p.Status]++
-		if s.Current != nil && p.Category == s.Current.Category {
-			category[p.Status]++
-			totalCat++
-		}
-		if p.Status == "AVAILABLE" && p.Order != nil && len(upcoming) < 5 {
-			upcoming = append(upcoming, clean(p.Name))
-		}
-	}
-	live += fmt.Sprintf("\n**Pool:** %d players · %d sold · %d unsold · %d available\n", len(s.Players), counts["SOLD"], counts["UNSOLD"], counts["AVAILABLE"])
-	if totalCat > 0 {
-		live += fmt.Sprintf("**Current category:** %d/%d settled\n", category["SOLD"]+category["UNSOLD"], totalCat)
-	}
-	if s.RoundType == "UNSOLD" && len(s.UnsoldUpcoming) > 0 {
-		var names []string
-		for _, id := range s.UnsoldUpcoming {
-			for _, p := range s.Players {
-				if p.ID == id {
-					names = append(names, clean(p.Name))
-					break
-				}
-			}
-			if len(names) >= 5 {
-				break
-			}
-		}
-		if len(names) > 0 {
-			live += "**Upcoming mini-auction queue:** " + strings.Join(names, ", ") + "\n"
-		}
-	}
-	if s.RoundType != "UNSOLD" && len(upcoming) > 0 {
-		live += "**Upcoming main queue:** " + strings.Join(upcoming, ", ") + "\n"
-	}
-	live += "\nRead-only companion · bid on the Arena website. Updates may lag the live auction."
-	out := []Panel{panel("live", "live-auction", "🏏 Live auction", live, photo)}
+	out := []Panel{livePanel4(s, photo)}
+
 	roster := "**Franchise overview**\n"
 	for _, t := range s.Teams {
 		presence := s.Presence[t.User]
@@ -263,5 +196,22 @@ func validPanel(p Panel) bool {
 		return false
 	}
 	e := p.Body.Embeds[0]
-	return utf8.RuneCountInString(e.Title) <= 256 && utf8.RuneCountInString(e.Description) <= 4096 && len(p.Body.Allowed["parse"]) == 0
+	total := utf8.RuneCountInString(e.Title) + utf8.RuneCountInString(e.Description) + utf8.RuneCountInString(e.Footer["text"])
+	if e.Author != nil {
+		total += utf8.RuneCountInString(e.Author.Name)
+		if utf8.RuneCountInString(e.Author.Name) > 256 {
+			return false
+		}
+	}
+	if len(e.Fields) > 25 {
+		return false
+	}
+	for _, f := range e.Fields {
+		n, v := utf8.RuneCountInString(f.Name), utf8.RuneCountInString(f.Value)
+		if n == 0 || n > 256 || v == 0 || v > 1024 {
+			return false
+		}
+		total += n + v
+	}
+	return total <= 6000 && utf8.RuneCountInString(e.Title) <= 256 && utf8.RuneCountInString(e.Description) <= 4096 && len(p.Body.Allowed["parse"]) == 0
 }

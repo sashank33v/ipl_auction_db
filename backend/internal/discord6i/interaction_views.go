@@ -29,7 +29,11 @@ func addControls(p *Panel, gen string, s State) {
 	}
 	switch p.Key {
 	case "live":
-		p.Body.Components = []Component{{Type: 1, Components: []Component{button3(gen, "live", "Auction snapshot"), button3(gen, "queue", "Upcoming pool"), button3(gen, "skip", "Smart Skip")}}}
+		p.Body.Components = []Component{{Type: 1, Components: []Component{button3(gen, "live", "Auction snapshot"), button3(gen, "queue", "Upcoming pool"), button3(gen, "skip", "Smart Skip")}}, {Type: 1, Components: []Component{button3(gen, "battle", "Bid battle"), button3(gen, "categories", "Category progress"), button3(gen, "records", "Top 10 sales"), button3(gen, "spending", "Spending"), button3(gen, "presence", "Presence")}}}
+		opts := categoryOptions4(s)
+		if len(opts) > 0 {
+			p.Body.Components = append(p.Body.Components, Component{Type: 1, Components: []Component{{Type: 3, CustomID: controlID(gen, "category"), Placeholder: "Top 5 sales by category", Options: opts}}})
+		}
 	case "teams":
 		p.Body.Components = []Component{{Type: 1, Components: []Component{button3(gen, "own", "My franchise"), button3(gen, "compare", "Compare franchises")}}}
 		opts := []SelectOption{}
@@ -51,8 +55,13 @@ func parseControl(id string, values []string) (gen, action, value string, ok boo
 	}
 	gen, action = parts[1], parts[2]
 	switch action {
-	case "live", "queue", "skip", "own", "compare":
+	case "live", "queue", "skip", "own", "compare", "battle", "categories", "records", "spending", "presence":
 		ok = len(values) == 0
+	case "category":
+		if len(values) == 1 && categoryToken4.MatchString(values[0]) {
+			value = values[0]
+			ok = true
+		}
 	case "team":
 		if len(values) == 1 && uuid.MatchString(values[0]) {
 			value = values[0]
@@ -71,7 +80,7 @@ func parseControl(id string, values []string) (gen, action, value string, ok boo
 }
 func controlPanel(action string) string {
 	switch action {
-	case "live", "queue", "skip":
+	case "live", "queue", "skip", "battle", "categories", "records", "spending", "presence", "category":
 		return "live"
 	case "own", "compare", "team", "role":
 		return "teams"
@@ -94,41 +103,28 @@ func roleGroup(role string) string {
 func privateView(s State, user, action, value string) (string, string) {
 	switch action {
 	case "live":
-		return "Auction snapshot", render(s, "")[0].Body.Embeds[0].Description
+		return "Auction snapshot", liveDescription4(s)
 	case "skip":
-		if s.Skip == nil {
-			return "Smart Skip", "No active Smart Skip voting state."
-		}
-		return "Smart Skip · read only", fmt.Sprintf("%d votes · %d required · %d remaining\nVote only on the Arena website.", s.Skip.VoteCount, s.Skip.RequiredVotes, s.Skip.RemainingVotes)
+		return "Smart Skip · read only", skipDescription4(s)
 	case "queue":
-		var b strings.Builder
-		n := 0
-		add := func(p Player) {
-			if n < 15 {
-				n++
-				fmt.Fprintf(&b, "%d. %s · %s · %s\n", n, clean(p.Name), clean(p.Role), money(p.Base))
+		return "Upcoming pool · first 15", queueDescription4(s, 15)
+	case "battle":
+		return "Bid battle · current nomination", battleDescription4(s, 15)
+	case "categories":
+		return "Category progress", categoriesDescription4(s)
+	case "records":
+		return "Auction records · top 10 sales", recordsDescription4(s, "", 10)
+	case "category":
+		for _, c := range categories4(s) {
+			if categoryID4(c) == value {
+				return "Top 5 · " + clean(c), recordsDescription4(s, c, 5)
 			}
 		}
-		if s.RoundType == "UNSOLD" {
-			for _, id := range s.UnsoldUpcoming {
-				for _, p := range s.Players {
-					if p.ID == id {
-						add(p)
-						break
-					}
-				}
-			}
-		} else {
-			for _, p := range s.Players {
-				if p.Status == "AVAILABLE" && p.Order != nil {
-					add(p)
-				}
-			}
-		}
-		if n == 0 {
-			return "Upcoming pool", "No queued players in this round."
-		}
-		return "Upcoming pool · first 15", b.String()
+		return "Category unavailable", "This category is no longer available in this room."
+	case "spending":
+		return "Franchise spending leaderboard", spendingDescription4(s)
+	case "presence":
+		return "Arena participant status", presenceDescription4(s)
 	case "compare":
 		var b strings.Builder
 		for _, t := range s.Teams {

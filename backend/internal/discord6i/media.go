@@ -198,6 +198,10 @@ func (m *Media) decorate(ctx context.Context, s State, panels []Panel) []Panel {
 				if t.ID == s.Leader {
 					if b, ok := brand(t.Code); ok {
 						e.Color = b.Color
+						if crest := m.artwork(b.Code, "logo"); len(crest.Data) > 0 {
+							p.Files = append(p.Files, crest)
+							e.Author = &EmbedAuthor4{Name: b.Name + " leads", IconURL: "attachment://" + crest.Name}
+						}
 					}
 					break
 				}

@@ -15,10 +15,10 @@ import (
 	"time"
 )
 
-var p3Actions = [...]string{"live", "queue", "skip", "own", "compare", "team", "role"}
+var p3Actions = [...]string{"live", "queue", "skip", "own", "compare", "team", "role", "battle", "categories", "records", "category", "spending", "presence"}
 
 type InteractionMetrics struct {
-	Action                                                                        [7]atomic.Uint64
+	Action                                                                        [len(p3Actions)]atomic.Uint64
 	Ready                                                                         atomic.Bool
 	Connections, Received, Deferred, Completed, Denied, Failures, Busy, Duplicate atomic.Uint64
 }
@@ -146,6 +146,9 @@ func (g *InteractionGateway) handle(ctx context.Context, i interaction3) {
 		if e == nil {
 			s, e := g.Store.projection(q, room)
 			if e == nil {
+				if controlPanel(act) == "live" {
+					s.Presence = readPresence4(q, g.Cfg, room)
+				}
 				room2, user2, e := g.Store.interactionMember(q, gen, i.Guild, i.Channel, i.Message.ID, i.Member.User.ID, controlPanel(act))
 				if e == nil && room2 == room && user2 == user {
 					title, body = privateView(s, user, act, val)

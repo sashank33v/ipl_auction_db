@@ -25,6 +25,10 @@ type Event struct {
 	Payload json.RawMessage
 }
 type State struct {
+	Members4                                                       []Member4
+	Battle                                                         Battle4
+	LastOutcome                                                    *Outcome4
+	MiniQueue                                                      []MiniEntry4
 	UnsoldUpcoming                                                 []string
 	Room, Name, RoomStatus, Status, Auction, RoundType             string
 	Round, Participants, Capacity, MinSquad, MaxSquad, MaxOverseas int

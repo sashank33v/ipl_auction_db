@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"reflect"
+	"strings"
 )
 
 // Read-only check of native component metadata, source binding and active identity.
@@ -40,12 +41,34 @@ func (s Store) CheckP3(ctx context.Context, cfg Config, c *Client) error {
 				ID         string      `json:"id"`
 				Author     Identity    `json:"author"`
 				Components []Component `json:"components"`
+				Embeds     []Embed     `json:"embeds"`
 			}
 			if e = c.json(ctx, "GET", channelPath(ch)+"/messages/"+id, nil, &got); e != nil {
 				return e
 			}
 			if got.ID != id || got.Author.ID != cfg.ClientID || !got.Author.Bot || !reflect.DeepEqual(got.Components, p.Body.Components) {
 				return errors.New("P3 native controls missing or outdated; allow reconciliation")
+			}
+			if p.Key == "live" {
+				if len(got.Embeds) != 1 || got.Embeds[0].Title != p.Body.Embeds[0].Title || got.Embeds[0].Footer["text"] != "Arena • live" {
+					return errors.New("P4 live layout missing; allow reconciliation")
+				}
+				fields := map[string]bool{}
+				for _, f := range got.Embeds[0].Fields {
+					fields[f.Name] = strings.TrimSpace(f.Value) != ""
+				}
+				for _, name := range []string{"Overall player pool", "Up next · first 3", "Arena participants"} {
+					if !fields[name] {
+						return fmt.Errorf("P4 live field missing: %s", name)
+					}
+				}
+				if state.Current != nil {
+					for _, name := range []string{"Current bid", "Leading franchise", "Next minimum", "Deadline", "Bid battle · newest first"} {
+						if !fields[name] {
+							return fmt.Errorf("P4 nomination field missing: %s", name)
+						}
+					}
+				}
 			}
 			panels++
 			var who string

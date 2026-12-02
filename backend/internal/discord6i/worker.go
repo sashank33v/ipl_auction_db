@@ -587,6 +587,9 @@ func (w *Worker) sendPanel(ctx context.Context, method, path string, p Panel, ol
 	msg.Embeds = append([]Embed(nil), msg.Embeds...)
 	for i := range msg.Embeds {
 		v := &msg.Embeds[i]
+		if v.Author != nil && strings.HasPrefix(v.Author.IconURL, "attachment://") {
+			v.Author = &EmbedAuthor4{Name: v.Author.Name}
+		}
 		if v.Thumbnail != nil && strings.HasPrefix(v.Thumbnail.URL, "attachment://") {
 			v.Thumbnail = nil
 		}

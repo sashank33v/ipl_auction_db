@@ -36,7 +36,11 @@ func receiptAttachments(ch string, r panelReceipt) []discordAttachment {
 		seen[a.ID+":"+a.Filename] = true
 	}
 	for _, e := range r.Embeds {
-		for _, image := range []*Thumbnail{e.Thumbnail, e.Image} {
+		images := []*Thumbnail{e.Thumbnail, e.Image}
+		if e.Author != nil {
+			images = append(images, &Thumbnail{URL: e.Author.IconURL})
+		}
+		for _, image := range images {
 			if image == nil {
 				continue
 			}

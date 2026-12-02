@@ -123,6 +123,11 @@ func TestP2BrandOverrideAndDecorate(t *testing.T) {
 	if len(p) != 4 || len(p[0].Files) != 1 || !bytes.Equal(p[0].Files[0].Data, defaultPhoto) || len(p[2].Files) != 2 || p[2].Body.Embeds[0].Color != franchiseBrands["PBKS"].Color || !bytes.Equal(p[2].Files[0].Data, b) {
 		t.Fatal("incorrect decoration")
 	}
+	state.Leader = "t"
+	live := m.decorate(context.Background(), state, render(state, ""))[0]
+	if len(live.Files) != 2 || live.Body.Embeds[0].Author == nil || !strings.HasPrefix(live.Body.Embeds[0].Author.IconURL, "attachment://pbks-logo-") || live.Body.Embeds[0].Color != franchiseBrands["PBKS"].Color || !bytes.Equal(live.Files[0].Data, defaultPhoto) {
+		t.Fatal("P4 leader crest, theme and player photo must coexist")
+	}
 	if !strings.HasPrefix(p[2].Files[1].Name, "pbks-stadium-") {
 		t.Fatal("stadium must replace composite and jersey")
 	}

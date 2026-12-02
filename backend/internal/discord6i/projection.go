@@ -9,7 +9,7 @@ import (
 )
 
 func (s Store) projection(ctx context.Context, room string) (State, error) {
-	v := State{Room: room, Status: "WAITING", Presence: map[string]string{}}
+	v := State{Room: room, Status: "WAITING"}
 	tx, e := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if e != nil {
 		return v, e
@@ -55,6 +55,7 @@ func (s Store) projection(ctx context.Context, room string) (State, error) {
 			if r != nil {
 				v.UnsoldPhase = r.Phase
 				for _, entry := range r.Queue {
+					v.MiniQueue = append(v.MiniQueue, MiniEntry4{ID: entry.RoomPlayerID, Revealed: entry.RevealedAt != nil, Outcome: entry.Outcome})
 					if entry.RevealedAt == nil && entry.Outcome == nil {
 						v.UnsoldUpcoming = append(v.UnsoldUpcoming, entry.RoomPlayerID)
 					}
@@ -155,6 +156,28 @@ func (s Store) projection(ctx context.Context, room string) (State, error) {
 		}
 		if len(v.Events) > 0 {
 			v.Sequence = v.Events[0].Seq
+		}
+	}
+	rows, e = tx.Query(ctx, `SELECT rp.user_id::text,u.username FROM room_participants rp JOIN users u ON u.id=rp.user_id WHERE rp.room_id=$1 ORDER BY u.username,rp.user_id`, room)
+	if e != nil {
+		return v, e
+	}
+	for rows.Next() {
+		var m Member4
+		if e = rows.Scan(&m.User, &m.Name); e != nil {
+			rows.Close()
+			return v, e
+		}
+		v.Members4 = append(v.Members4, m)
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return v, e
+	}
+	if a != nil {
+		if e = loadLive4(ctx, tx, &v); e != nil {
+			return v, e
 		}
 	}
 	return v, tx.Commit(ctx)
