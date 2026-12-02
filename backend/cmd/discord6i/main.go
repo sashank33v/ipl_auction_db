@@ -92,6 +92,16 @@ func main() {
 		return
 	}
 
+	if len(os.Args) == 2 && os.Args[1] == "--p7-check" {
+		q, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		defer cancel()
+		if e = store.CheckP7(q, cfg, client); e != nil {
+			log.Fatal(e)
+		}
+		log.Print("PASS: P7 live chat/voice permission metadata and access accounting")
+		return
+	}
+
 	metrics := &discord6i.Metrics{}
 	worker := &discord6i.Worker{Cfg: cfg, Store: store, Discord: client, Metrics: metrics}
 	api := discord6i.API{Cfg: cfg, Store: store, Discord: client}

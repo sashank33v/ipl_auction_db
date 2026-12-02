@@ -86,12 +86,16 @@ func equalPermissions(a, b []Overwrite) bool {
 	}
 	m := map[string]Overwrite{}
 	for _, v := range a {
+		if _, duplicate := m[v.ID]; duplicate {
+			return false
+		}
 		m[v.ID] = v
 	}
 	for _, v := range b {
-		if m[v.ID] != v {
+		if expected, ok := m[v.ID]; !ok || expected != v {
 			return false
 		}
+		delete(m, v.ID)
 	}
 	return true
 }

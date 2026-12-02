@@ -30,6 +30,7 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.Interaction.write(w)
 	fmt.Fprintln(w, "arena_discord_commentary_engine_version 6")
 	fmt.Fprintln(w, "arena_discord_war_room_version 5")
+	fmt.Fprintln(w, "arena_discord_communication_version 7")
 	fmt.Fprintf(w, "arena_discord_cycles_total %d\narena_discord_failures_total %d\narena_discord_provisioned_total %d\narena_discord_reused_total %d\narena_discord_message_writes_total %d\narena_discord_permission_writes_total %d\narena_discord_last_success_unixtime %d\n", m.Cycles.Load(), m.Failures.Load(), m.Provisioned.Load(), m.Reused.Load(), m.Messages.Load(), m.PermissionWrites.Load(), m.LastSuccess.Load())
 	fmt.Fprintf(w, "arena_discord_events_captured_total %d\narena_discord_events_delivered_total %d\narena_discord_event_failures_total %d\narena_discord_event_rate_limits_total %d\narena_discord_events_pending %d\n", m.EventsCaptured.Load(), m.EventsDelivered.Load(), m.EventFailures.Load(), m.EventRateLimits.Load(), m.EventPending.Load())
 }
@@ -162,7 +163,7 @@ func (w *Worker) patchPerms(ctx context.Context, ch Channel, members []string, a
 	if equalPermissions(ch.Overwrites, want) {
 		return nil
 	}
-	e := w.Discord.json(ctx, "PATCH", channelPath(ch.ID), map[string]any{"permission_overwrites": want}, nil)
+	e := w.Discord.confirmPermissionPatch(ctx, ch.ID, want)
 	if e == nil {
 		w.Metrics.PermissionWrites.Add(1)
 	}
