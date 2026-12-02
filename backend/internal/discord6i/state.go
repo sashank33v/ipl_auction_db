@@ -11,8 +11,11 @@ type Player struct {
 	Order                                                  *int
 }
 type Purchase struct {
-	Player Player
-	Price  string
+	Player       Player
+	Price        string
+	AcquiredAt   time.Time
+	SaleSequence int64
+	AcceptedBids *int
 }
 type Team struct {
 	ID, Code, Name, Purse, User string

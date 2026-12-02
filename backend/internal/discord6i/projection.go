@@ -6,9 +6,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/auction"
 	"github.com/sashank33v/ipl_auction_db/backend/internal/repository"
+	"time"
 )
 
 func (s Store) projection(ctx context.Context, room string) (State, error) {
+	return s.projectionWithHistory5(ctx, room, false)
+}
+func (s Store) projectionWar5(ctx context.Context, room string) (State, error) {
+	return s.projectionWithHistory5(ctx, room, true)
+}
+func (s Store) projectionWithHistory5(ctx context.Context, room string, history bool) (State, error) {
 	v := State{Room: room, Status: "WAITING"}
 	tx, e := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if e != nil {
@@ -110,13 +117,14 @@ func (s Store) projection(ctx context.Context, room string) (State, error) {
 	if e != nil {
 		return v, e
 	}
-	rows, e = tx.Query(ctx, `SELECT team_id::text,room_player_id::text,purchase_price::text FROM squads WHERE room_id=$1 ORDER BY acquired_at,id`, room)
+	rows, e = tx.Query(ctx, `SELECT team_id::text,room_player_id::text,purchase_price::text,acquired_at FROM squads WHERE room_id=$1 ORDER BY acquired_at,id`, room)
 	if e != nil {
 		return v, e
 	}
 	for rows.Next() {
 		var t, p, price string
-		if e = rows.Scan(&t, &p, &price); e != nil {
+		var acquired time.Time
+		if e = rows.Scan(&t, &p, &price, &acquired); e != nil {
 			rows.Close()
 			return v, e
 		}
@@ -126,7 +134,7 @@ func (s Store) projection(ctx context.Context, room string) (State, error) {
 			rows.Close()
 			return v, fmt.Errorf("invalid squad reference")
 		}
-		v.Teams[i].Purchases = append(v.Teams[i].Purchases, Purchase{pl, price})
+		v.Teams[i].Purchases = append(v.Teams[i].Purchases, Purchase{Player: pl, Price: price, AcquiredAt: acquired})
 		if pl.Overseas {
 			v.Teams[i].Overseas++
 		}
@@ -176,9 +184,60 @@ func (s Store) projection(ctx context.Context, room string) (State, error) {
 		return v, e
 	}
 	if a != nil {
+		if history {
+			if e = loadWarHistory5(ctx, tx, &v); e != nil {
+				return v, e
+			}
+		}
 		if e = loadLive4(ctx, tx, &v); e != nil {
 			return v, e
 		}
 	}
 	return v, tx.Commit(ctx)
+}
+
+// Full committed nomination intervals, never the most recent 40 events.
+func loadWarHistory5(ctx context.Context, tx pgx.Tx, s *State) error {
+	rows, err := tx.Query(ctx, `WITH ev AS (
+ SELECT sequence_number AS seq,event_type AS kind,payload->>'room_player_id' AS player,payload->>'team_id' AS team,
+ max(sequence_number) FILTER (WHERE event_type='PLAYER_NOMINATED') OVER (ORDER BY sequence_number) AS nomination
+ FROM auction_events WHERE room_id=$1 AND auction_id=$2 AND event_type IN ('PLAYER_NOMINATED','BID_ACCEPTED','PLAYER_SOLD','PLAYER_UNSOLD')
+ )
+ SELECT DISTINCT ON (sale.player,sale.team) sale.player,sale.team,sale.seq,COALESCE(b.total,0)
+ FROM ev sale JOIN ev reveal ON reveal.seq=sale.nomination AND reveal.kind='PLAYER_NOMINATED' AND reveal.player=sale.player
+ LEFT JOIN LATERAL (SELECT count(DISTINCT bid.seq) AS total FROM ev bid WHERE bid.kind='BID_ACCEPTED' AND bid.nomination=sale.nomination AND bid.player=sale.player AND bid.seq<sale.seq) b ON true
+ WHERE sale.kind='PLAYER_SOLD' AND sale.team IS NOT NULL ORDER BY sale.player,sale.team,sale.seq DESC`, s.Room, s.Auction)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type key struct{ team, player string }
+	type stat struct {
+		seq   int64
+		count int
+	}
+	m := map[key]stat{}
+	for rows.Next() {
+		var k key
+		var v stat
+		if err = rows.Scan(&k.player, &k.team, &v.seq, &v.count); err != nil {
+			return err
+		}
+		m[k] = v
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for ti := range s.Teams {
+		t := &s.Teams[ti]
+		for pi := range t.Purchases {
+			p := &t.Purchases[pi]
+			if v, ok := m[key{t.ID, p.Player.ID}]; ok {
+				p.SaleSequence = v.seq
+				n := v.count
+				p.AcceptedBids = &n
+			}
+		}
+	}
+	return nil
 }

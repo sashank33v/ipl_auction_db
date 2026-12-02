@@ -11,6 +11,7 @@ type Component struct {
 	Label       string         `json:"label,omitempty"`
 	CustomID    string         `json:"custom_id,omitempty"`
 	Placeholder string         `json:"placeholder,omitempty"`
+	MaxValues   int            `json:"max_values,omitempty"`
 	Options     []SelectOption `json:"options,omitempty"`
 	Components  []Component    `json:"components,omitempty"`
 }
@@ -35,7 +36,7 @@ func addControls(p *Panel, gen string, s State) {
 			p.Body.Components = append(p.Body.Components, Component{Type: 1, Components: []Component{{Type: 3, CustomID: controlID(gen, "category"), Placeholder: "Top 5 sales by category", Options: opts}}})
 		}
 	case "teams":
-		p.Body.Components = []Component{{Type: 1, Components: []Component{button3(gen, "own", "My franchise"), button3(gen, "compare", "Compare franchises")}}}
+		p.Body.Components = []Component{{Type: 1, Components: []Component{button3(gen, "own", "My franchise"), button3(gen, "compare", "Compare franchises"), button3(gen, "history", "My purchases"), button3(gen, "planner", "Plan Playing XI")}}}
 		opts := []SelectOption{}
 		for _, t := range s.Teams {
 			if uuid.MatchString(t.ID) && len(opts) < 25 {
@@ -55,7 +56,7 @@ func parseControl(id string, values []string) (gen, action, value string, ok boo
 	}
 	gen, action = parts[1], parts[2]
 	switch action {
-	case "live", "queue", "skip", "own", "compare", "battle", "categories", "records", "spending", "presence":
+	case "live", "queue", "skip", "own", "compare", "battle", "categories", "records", "spending", "presence", "history", "planner":
 		ok = len(values) == 0
 	case "category":
 		if len(values) == 1 && categoryToken4.MatchString(values[0]) {
@@ -82,7 +83,7 @@ func controlPanel(action string) string {
 	switch action {
 	case "live", "queue", "skip", "battle", "categories", "records", "spending", "presence", "category":
 		return "live"
-	case "own", "compare", "team", "role":
+	case "own", "compare", "team", "role", "history", "planner":
 		return "teams"
 	}
 	return ""

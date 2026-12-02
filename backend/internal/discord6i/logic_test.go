@@ -66,7 +66,7 @@ func Test6IRender(t *testing.T) {
 	deadline := time.Unix(1796000000, 0)
 	team := Team{ID: "t", Code: "MI", User: "u", Purse: "118.00"}
 	for i := 0; i < 25; i++ {
-		team.Purchases = append(team.Purchases, Purchase{p, "2.00"})
+		team.Purchases = append(team.Purchases, Purchase{Player: p, Price: "2.00"})
 	}
 	s := State{Name: "@everyone", RoomStatus: "IN_PROGRESS", Status: "ACTIVE", RoundType: "MAIN", Current: &p, Deadline: &deadline, Players: []Player{p}, Teams: []Team{team}, Events: []Event{{Seq: 2, Type: "PLAYER_SOLD", Payload: json.RawMessage(`{"room_player_id":"p","team_id":"t","purchase_price":"2.00"}`)}}, MaxSquad: 25}
 	panels := render(s, "https://arena.example")

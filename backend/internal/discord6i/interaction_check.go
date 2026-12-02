@@ -46,6 +46,15 @@ func (s Store) CheckP3(ctx context.Context, cfg Config, c *Client) error {
 			if e = c.json(ctx, "GET", channelPath(ch)+"/messages/"+id, nil, &got); e != nil {
 				return e
 			}
+			// Discord may materialize the default max_values=1 on string selects.
+			for ri := range got.Components {
+				for ci := range got.Components[ri].Components {
+					c := &got.Components[ri].Components[ci]
+					if c.Type == 3 && c.MaxValues == 1 {
+						c.MaxValues = 0
+					}
+				}
+			}
 			if got.ID != id || got.Author.ID != cfg.ClientID || !got.Author.Bot || !reflect.DeepEqual(got.Components, p.Body.Components) {
 				return errors.New("P3 native controls missing or outdated; allow reconciliation")
 			}

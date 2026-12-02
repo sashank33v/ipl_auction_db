@@ -29,6 +29,7 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	m.Interaction.write(w)
 	fmt.Fprintln(w, "arena_discord_commentary_engine_version 6")
+	fmt.Fprintln(w, "arena_discord_war_room_version 5")
 	fmt.Fprintf(w, "arena_discord_cycles_total %d\narena_discord_failures_total %d\narena_discord_provisioned_total %d\narena_discord_reused_total %d\narena_discord_message_writes_total %d\narena_discord_permission_writes_total %d\narena_discord_last_success_unixtime %d\n", m.Cycles.Load(), m.Failures.Load(), m.Provisioned.Load(), m.Reused.Load(), m.Messages.Load(), m.PermissionWrites.Load(), m.LastSuccess.Load())
 	fmt.Fprintf(w, "arena_discord_events_captured_total %d\narena_discord_events_delivered_total %d\narena_discord_event_failures_total %d\narena_discord_event_rate_limits_total %d\narena_discord_events_pending %d\n", m.EventsCaptured.Load(), m.EventsDelivered.Load(), m.EventFailures.Load(), m.EventRateLimits.Load(), m.EventPending.Load())
 }
@@ -62,14 +63,14 @@ func (w *Worker) Run(ctx context.Context) error {
 		defer cancel()
 		_, _ = conn.Exec(c, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, "arena-discord6i:"+w.Cfg.GuildID)
 	}()
+	w.media = newMedia(w.Cfg.CoreURL, os.Getenv("DISCORD_BRAND_ASSET_DIR"), &w.Metrics.Media)
 	gatewayCtx, gatewayCancel := context.WithCancel(ctx)
 	gatewayDone := make(chan struct{})
 	go func() {
 		defer close(gatewayDone)
-		(&InteractionGateway{Cfg: w.Cfg, Store: w.Store, Metrics: &w.Metrics.Interaction}).Run(gatewayCtx)
+		(&InteractionGateway{Cfg: w.Cfg, Store: w.Store, Metrics: &w.Metrics.Interaction, warMedia: w.media}).Run(gatewayCtx)
 	}()
 	defer func() { gatewayCancel(); <-gatewayDone }()
-	w.media = newMedia(w.Cfg.CoreURL, os.Getenv("DISCORD_BRAND_ASSET_DIR"), &w.Metrics.Media)
 	w.presenceHTTP = &http.Client{Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	// Initial Discord outage is not a reason to terminate the web API or core.
 	for ctx.Err() == nil {
