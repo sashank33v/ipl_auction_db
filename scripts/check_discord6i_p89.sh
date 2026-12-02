@@ -4,7 +4,8 @@ cd "$(git rev-parse --show-toplevel)"
 [[ $(git branch --show-current) == feature/6i-discord ]]
 export DISCORD_ENV_FILE="${DISCORD_ENV_FILE:-$HOME/.arena-discord-live.env}"
 export DISCORD_DATABASE_URL="${DISCORD_DATABASE_URL:-$(cat "$HOME/.arena-discord-p1.dsn")}"
-bin=/tmp/arena-discord6i-p89
+bin=${DISCORD6I_CHECK_BINARY:-/tmp/arena-discord6i-p89}
+[[ $bin == /* ]] || { echo "STOP: check binary must be an absolute path"; exit 1; }
 [[ -x $bin ]]
 curl -fsS --max-time 5 http://127.0.0.1:8888/health; echo
 curl -fsS --max-time 5 http://127.0.0.1:8895/discord/health; echo
