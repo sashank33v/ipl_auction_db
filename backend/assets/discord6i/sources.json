@@ -1,0 +1,262 @@
+{
+  "CSK": {
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/chennai-super-kings",
+      "image_url": "https://documents.iplt20.com/ipl/CSK/Logos/Logooutline/CSKoutline.png",
+      "original_sha256": "c98167b2e4f11926c6083079ebb169af301f9638e268770204c5ac493990d7a5",
+      "png_sha256": "10a8fc0709fd5a53947e2f37ee6416c58e2c42736b63aa816d05f5fa4ba2fb8a",
+      "review_required": true
+    },
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://store.chennaisuperkings.com/index.php/all-new-csk-match-jersey-plain-adult.html",
+      "image_url": "https://store.chennaisuperkings.com/media/catalog/product/cache/4c73cc5b4e0bd14cf88a5ae13c55a98b/1/_/1_5_6.png",
+      "original_sha256": "0a64d5c8b491eef99b4003f2049c854beee8c1f54435169853ef07c7035be1a2",
+      "png_sha256": "f7e285a80abdb15fb302ea55d7e717a7aee20e047b06389b2cc1ad50a7821037",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/R2tXaBCf3gG4C11UBH6SA/0e89b8a260f3d6407e8c06c924aa7796/Chennai-new.png",
+      "original_sha256": "acd9b1deb0cf7fc70e9191a4993635c7206878e3053cf1bb120a1fc5fef60d82",
+      "png_sha256": "e9ad8055353d8b40b4dc7c5b206a90416bfde44398a490edf66fd27ddcab239e",
+      "review_required": true
+    }
+  },
+  "MI": {
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/mumbai-indians",
+      "image_url": "https://documents.iplt20.com/ipl/MI/Logos/Logooutline/MIoutline.png",
+      "original_sha256": "557b67a44f88fe0d0ce2c8f9bc7d52dfe57f7660a24621236f3127878a52cded",
+      "png_sha256": "252361b8216aee4963e19983f656ea62b4eb080e9276e92da46cde1f9d919d50",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/2snYGOIcIsedRYvTf3yEFy/794283fc8863068ef38d60ab435b988d/Wankhede-Stadium-new.png",
+      "original_sha256": "098eff0c594d71707fa8e45d9d6fbe113e477857573aba326a232a25aaca8571",
+      "png_sha256": "f610ceac1f6b4411d3a063e02d71b1c3e02c0da824414d6f7f164fbf7eab5ab3",
+      "review_required": true
+    },
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://www.skechers.in/mumbai-indians-ipl-men-s-fan-jersey-2026/TP0293ID-RNVL.html",
+      "image_url": "https://images.skechers.com/image;width=1120,format=auto/TP0293ID_RNVL?width=800",
+      "original_sha256": "408f02a752725c68bd6d359682cfc9417c2fdc5c139a203da4743e93cf2ff797",
+      "png_sha256": "febd45d782933380a2d8ce09a68f4e89d14685c447920e1a7f02d330ff89b315",
+      "review_required": true
+    }
+  },
+  "RCB": {
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/royal-challengers-bengaluru",
+      "image_url": "https://documents.iplt20.com/ipl/RCB/Logos/Logooutline/RCBoutline.png",
+      "original_sha256": "7a288ee30707fdb27b2fe1f0fec5376cb49be3dedf22c267bff47eece5cfdb24",
+      "png_sha256": "3eaee503a6e51f284a61ee33b0e062a57c22442d971fe390baeb0431c65932ec",
+      "review_required": true
+    },
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://in.puma.com/in/en/pd/puma-x-rcb-2026-mens-official-match-jersey/714189",
+      "image_url": "https://images.puma.com/image/upload/f_auto,q_auto,b_rgb:fafafa,w_600,h_600/global/714189/01/mod01/fnd/IND/fmt/png/PUMA-x-RCB-2026-Men's-Official-Match-Jersey",
+      "original_sha256": "822707f5e85325d0252b08a2b5306f659a090715c20bdc1644e44e47bc2f8b1c",
+      "png_sha256": "de433c9ceb17326ddbf242f177f5d69f9703a69e62f63d5738ac56a62c4c0f24",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/4uDoiXVmFcgmYEwyjaMSW1/072ddc2751bc3435f2243a980253c757/M.Chinnaswamy-Stadium.png",
+      "original_sha256": "1f0b8d7af61554d5065819d768d660d23e941eeda22270eceb26c4eb2fd43cb7",
+      "png_sha256": "a37ed983e5317aa370578ca5b5b55ab7752ff5b4b7007f1e7a813b836ce4a6ad",
+      "review_required": true
+    }
+  },
+  "PBKS": {
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/punjab-kings",
+      "image_url": "https://documents.iplt20.com/ipl/PBKS/Logos/Logooutline/PBKSoutline.png",
+      "original_sha256": "612e0fedc9032dab5463253a62e3fe98a0ef46f61d0c52b7a9a82fd88f53ae6b",
+      "png_sha256": "105593290937fd5a8b80b920aa2ba22f255be1f04e71416ee53b6379b8cc43fd",
+      "review_required": true
+    },
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://www.punjabkingsipl.in/news/the-roar-refined-punjab-kings-unveil-bold-new-look-for-ipl-2026",
+      "image_url": "https://www.punjabkingsipl.in/static-assets/waf-images/78/b4/20/16-9/UsdERPctrB.png",
+      "original_sha256": "b664e985d0f38e98b039b6f88674e355728f516a9114975a983d258e4bb14f58",
+      "png_sha256": "203b31b26b502c11043714be362087ff546db74ff6767f511dc755e1611b1d68",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/wGia6iKOooAe5snqbpaWB/b472781bbe7c6c1ff4711377f2e67bb1/PCA-New-Stadium-Mullanpur.png",
+      "original_sha256": "0242930a8d0152e75587582e5abdf648d7ff5b61b8a533a0b71ba99f4ed76152",
+      "png_sha256": "7f34b582121ef16abdbdecf8da99380d6fbce0571e170b37dedd682ffd2bf736",
+      "review_required": true
+    }
+  },
+  "RR": {
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/rajasthan-royals",
+      "image_url": "https://documents.iplt20.com/ipl/RR/Logos/Logooutline/RRoutline.png",
+      "original_sha256": "5884fc54a95bd3861f8f565085ca6d5022e26aa5273085f9576a187a1f786e2e",
+      "png_sha256": "c462b00a4d914d06419e095f27843eb150900d54891a999518b294cc54fa1164",
+      "review_required": true
+    },
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://www.rajasthanroyals.com/latest-news/rr-indian-premier-league-ipl-2026-new-jersey",
+      "image_url": "https://www.rajasthanroyals.com/static-assets/waf-images/1c/54/20/16-9/o4eOOSrjG4.jpg",
+      "original_sha256": "159f7ffd97d62940f13c6d39b5f39c3a018dcc1e916831c382461da552330da2",
+      "png_sha256": "7bebd8e550eaa72439250187ec6b6ddb12f0af0636a8f7042ef32abfca99f6eb",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/2OZunYNlzqLDbdBahaijvs/035a817fd83ba36a8c636a43a85b6db3/Sawai-Mansingh-Stadium.png",
+      "original_sha256": "15fa02b5f01506b9f552d710a3a304f83b3acbe72aac0c4a2c45e54d6971ec19",
+      "png_sha256": "ed64e945ba9960cc580f254613ea14eccd669ee0f84b7ca19ac8f36414b21f66",
+      "review_required": true
+    }
+  },
+  "KKR": {
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/kolkata-knight-riders",
+      "image_url": "https://documents.iplt20.com/ipl/KKR/Logos/Logooutline/KKRoutline.png",
+      "original_sha256": "2a3bb7d64c4b981be822370afedd6ae5b03c83df3683522f60e1070a6ca003c1",
+      "png_sha256": "74bd003df4deecb71ebd6ef6ef263f2ac0aa1ca2de8a3109cee84a40ba241ee1",
+      "review_required": true
+    },
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://www.kkr.in/news/kkr-launch-quirky-lines-of-legacy-campaign-to-unveil-2026-jersey-delighting-fans-with-a-rich-purple-and-shimmering-gold-design",
+      "image_url": "https://www.kkr.in/static-assets/waf-images/17/c5/d8/0/MZSGGY8B1W.jpg",
+      "original_sha256": "03a95d0d4a25cd20aace762bc44a25b3f9541bda07b3a34375a400b12affcbf0",
+      "png_sha256": "da58e85ab1f420d582800f4cea461234a0e4acfefd88ca9fdee67653c4109200",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/52rHp7sVpEAF9mAqaxqTBz/2ce1d5b613f288dc29d745d018f39ae5/eden-garden-small-new.png",
+      "original_sha256": "fd306b48155060cccbf81783bbc4dd9e36287b5341c37557d3e166cb5875bc9f",
+      "png_sha256": "210b4279682fff7eceb7aaae03084e7c9da6f77097743468411d5923d73ab43e",
+      "review_required": true
+    }
+  },
+  "DC": {
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://www.delhicapitals.in/news/delhi-capitals-unveil-new-jersey-for-ipl-2026-campaign-features-axar-patel-and-jemimah-rodrigues",
+      "image_url": "https://www.delhicapitals.in/static-assets/waf-images/36/bc/12/16-9/3nYlu1MyOQ.png",
+      "original_sha256": "439c3f49bfb788a6ba8c201e69983a8c3c85f510265f10e9f4741234e018faf3",
+      "png_sha256": "c2d06251acd3027375b881c6c363fadd18d72e6c601f1af80a917608ba1c10fe",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/5EdGoYXll7KxIdqAmhvkRK/3ea1c1145827e251108d035e7061e465/Arun-Jaitley-Stadium-Delhi.png",
+      "original_sha256": "db064dcf9d6c83a8b6a5f774420dc89ca981cb13a31f50ef0751fbf7f369ecdd",
+      "png_sha256": "fb9fa94d76d72b0eb122a50360d6f1067d11af33aca87a5852a006828cfc0310",
+      "review_required": true
+    },
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/delhi-capitals",
+      "image_url": "https://documents.iplt20.com/ipl/DC/Logos/LogoOutline/DCoutline.png",
+      "original_sha256": "962dcee87386df87a72b6f1ce5482731b9fe3ba435649b946bccd94f291513ba",
+      "png_sha256": "2014d27e446d3b4214f6a5e2217f344172abb884914d0b7c3fc0c5acd9cfc4cd",
+      "review_required": true
+    }
+  },
+  "SRH": {
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/sunrisers-hyderabad",
+      "image_url": "https://documents.iplt20.com/ipl/SRH/Logos/Logooutline/SRHoutline.png",
+      "original_sha256": "9a8c1939b6f64cab5250c734330b3301b5bee52e33192a9712bd782ffd11bb7f",
+      "png_sha256": "1c290211e14f560fbf8bc5f7a9097b1de0f97e5c0589c58a0a383b3dc5fe1953",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/50XzBZYwqsbxDV4fFc6Byq/715d89fcea36a12901b02d31fbc7ec0e/Rajiv-Gandhi-Intl-Cricket-Stadium.png",
+      "original_sha256": "14590b61869cdf630ebf5a8b8d6e2a4d7ed50dba90b5f7d03b0ff29366454659",
+      "png_sha256": "2179c143d3b9b0e9702cd086c0b41c1bf6c27386c1daf7f4e5b8638e325460ea",
+      "review_required": true
+    },
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://playr.in/products/sunrisers-hyderabad-authentic-fan-jersey-ipl-2026-adult-plain-half-sleeve",
+      "image_url": "https://playr.in/cdn/shop/files/srh_7ecaf283-f22c-4810-ab86-a00881af07ab.jpg?v=1773909506&width=3840",
+      "original_sha256": "0bfc45e83ece4d5bee51a541b86ada46a71e98dc1730c34f45328a6f2e8cdb03",
+      "png_sha256": "de2b9b76b3c79849e90a68f1cd96dcaf68237732dfcbf79a3d3b3c6032778af4",
+      "review_required": true
+    }
+  },
+  "GT": {
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/gujarat-titans",
+      "image_url": "https://documents.iplt20.com/ipl/GT/Logos/Logooutline/GToutline.png",
+      "original_sha256": "2fe30444de98d91119211952acdef9482a398c2b95ba15784fcff995e2fbc909",
+      "png_sha256": "f6bf3a8701d04d94c68c4bad3d1b86d86d91427cdb200b4ac7f86656f1f4cf5f",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/5KxHU7X6kywKhnJwXPeKQb/fa4c08d76cfe2cedbf54faae88fb4ebb/Narendra-new.png",
+      "original_sha256": "29eb3315f823d88c418bfb9bfa4ea341ae64b1abc749d8402c31d180c4983f74",
+      "png_sha256": "9e49c81ecf66f831542fb46f6c6aad217852b2151f8e3ddd04d61539d7d56387",
+      "review_required": true
+    },
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://t10sports.com/pages/gujarat-titans",
+      "image_url": "https://t10sports.com/cdn/shop/files/GUJARAT_TITANS_OFFICIAL_MATCH_EDITION_JERSEY_IPL_2026_FRONT_a7ca447a-1a58-4888-bf1b-aa55c983ba12.jpg?v=1773309097&width=533",
+      "original_sha256": "901d87c331c17d486a109201706d006acc2a43922fdcc706b34fdfdbbe4962ea",
+      "png_sha256": "6a28080e26aa0c669edaf0294764838c2c59684c3bde089f89216a18813433c8",
+      "review_required": true
+    }
+  },
+  "LSG": {
+    "logo": {
+      "kind": "logo",
+      "source_page": "https://www.iplt20.com/teams/lucknow-super-giants",
+      "image_url": "https://documents.iplt20.com/ipl/LSG/Logos/Logooutline/LSGoutline.png",
+      "original_sha256": "17b8ae909f7fa6f822aae405d47f6faf7735799a4e78af1f04a873d146094608",
+      "png_sha256": "998f3b4f9dac95490e6a56f6c73b2ec0ebe8183b17686f40a5bcfa7fe0138424",
+      "review_required": true
+    },
+    "jersey": {
+      "kind": "jersey_source_preview",
+      "source_page": "https://www.lucknowsupergiants.in/news/lucknow-super-giants-new-jersey-and-colours-tata-ipl-2026",
+      "image_url": "https://www.lucknowsupergiants.in/static-assets/waf-images/f6/ed/5f/16-9/P9Jjb1818o.png",
+      "original_sha256": "5bb2432cc39829f356a004a92a24def10e450d24273185817823e7f0c1cf2f07",
+      "png_sha256": "e2e26db9b8dae606664afa231f7d73facd4fa61c30376e56d7c6d15731d09451",
+      "review_required": true
+    },
+    "stadium": {
+      "kind": "stadium",
+      "source_page": "https://www.iplt20.com/venues",
+      "image_url": "https://images.ctfassets.net/jot2qw8s50z1/7CYRAZLJzLIAowt51yobkk/4f594e619ed3093cb5942414ae256639/BRSABV-Ekana-Cricket-Stadium.png",
+      "original_sha256": "69f4001af51d76c382c7b5e5a820ac709627afa6958e594357e7f661689054db",
+      "png_sha256": "c8e48c7997d64b02d13502f44c9477c84be2f723a4d03022cac4a1090cd09b37",
+      "review_required": true
+    }
+  }
+}
