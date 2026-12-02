@@ -1,0 +1,161 @@
+package discord6i
+
+import (
+	"context"
+	"fmt"
+	"github.com/jackc/pgx/v5"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/auction"
+	"github.com/sashank33v/ipl_auction_db/backend/internal/repository"
+)
+
+func (s Store) projection(ctx context.Context, room string) (State, error) {
+	v := State{Room: room, Status: "WAITING", Presence: map[string]string{}}
+	tx, e := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if e != nil {
+		return v, e
+	}
+	defer rollback(tx)
+	e = tx.QueryRow(ctx, `SELECT name,status,max_participants,min_squad_size,max_squad_size,max_overseas_players,(SELECT count(*) FROM room_participants WHERE room_id=$1) FROM rooms WHERE id=$1`, room).Scan(&v.Name, &v.RoomStatus, &v.Capacity, &v.MinSquad, &v.MaxSquad, &v.MaxOverseas, &v.Participants)
+	if e != nil {
+		return v, e
+	}
+	a, e := repository.NewAuctionRepository(tx).GetByRoom(ctx, room)
+	if e != nil {
+		return v, e
+	}
+	if a != nil {
+		v.Auction = a.ID
+		v.Status = a.Status
+		v.Round = a.CurrentRoundNumber
+		v.RoundType = a.RoundType
+		v.Deadline = a.TimerDeadlineAt
+		if a.CurrentBid != nil {
+			v.Bid = *a.CurrentBid
+		}
+		if a.CurrentBidderTeamID != nil {
+			v.Leader = *a.CurrentBidderTeamID
+		}
+		if a.CurrentPlayerID != nil {
+			skip, err := repository.GetSkipVoteState(ctx, tx, a)
+			if err != nil {
+				return v, err
+			}
+			if skip != nil {
+				v.Skip = &SkipState{RequiredVotes: skip.RequiredVotes, RemainingVotes: skip.RemainingVotes, VoteCount: skip.VoteCount}
+				for _, m := range skip.Members {
+					v.Skip.Members = append(v.Skip.Members, SkipMember{Team: m.TeamID, Voted: m.Voted, Required: m.Required, CancelUsed: m.CancelUsed})
+				}
+			}
+		}
+		if a.RoundType == "UNSOLD" {
+			r, e := repository.GetUnsoldRoundState(ctx, tx, a.ID, a.CurrentRoundNumber)
+			if e != nil {
+				return v, e
+			}
+			if r != nil {
+				v.UnsoldPhase = r.Phase
+				for _, entry := range r.Queue {
+					if entry.RevealedAt == nil && entry.Outcome == nil {
+						v.UnsoldUpcoming = append(v.UnsoldUpcoming, entry.RoomPlayerID)
+					}
+				}
+			}
+		}
+	}
+	rows, e := tx.Query(ctx, `SELECT rp.id::text,p.full_name,p.country,p.role,COALESCE(p.auction_category,''),rp.base_price::text,rp.status,COALESCE(p.profile_image_url,''),p.is_overseas,rp.auction_sequence FROM room_players rp JOIN players p ON p.id=rp.player_id WHERE rp.room_id=$1 ORDER BY rp.auction_sequence NULLS LAST,rp.id`, room)
+	if e != nil {
+		return v, e
+	}
+	players := map[string]Player{}
+	for rows.Next() {
+		var p Player
+		if e = rows.Scan(&p.ID, &p.Name, &p.Country, &p.Role, &p.Category, &p.Base, &p.Status, &p.Image, &p.Overseas, &p.Order); e != nil {
+			rows.Close()
+			return v, e
+		}
+		players[p.ID] = p
+		v.Players = append(v.Players, p)
+		if a != nil && a.CurrentPlayerID != nil && *a.CurrentPlayerID == p.ID {
+			p2 := p
+			v.Current = &p2
+			v.Next, v.Increment, e = auction.BidLimits(p.Base, a.CurrentBid)
+			if e != nil {
+				rows.Close()
+				return v, e
+			}
+		}
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return v, e
+	}
+	rows, e = tx.Query(ctx, `SELECT t.id::text,t.franchise_code,t.franchise_name,t.remaining_purse::text,p.user_id::text FROM teams t JOIN room_participants p ON p.id=t.participant_id AND p.room_id=t.room_id WHERE t.room_id=$1 ORDER BY t.franchise_code`, room)
+	if e != nil {
+		return v, e
+	}
+	teams := map[string]int{}
+	for rows.Next() {
+		var t Team
+		if e = rows.Scan(&t.ID, &t.Code, &t.Name, &t.Purse, &t.User); e != nil {
+			rows.Close()
+			return v, e
+		}
+		teams[t.ID] = len(v.Teams)
+		v.Teams = append(v.Teams, t)
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return v, e
+	}
+	rows, e = tx.Query(ctx, `SELECT team_id::text,room_player_id::text,purchase_price::text FROM squads WHERE room_id=$1 ORDER BY acquired_at,id`, room)
+	if e != nil {
+		return v, e
+	}
+	for rows.Next() {
+		var t, p, price string
+		if e = rows.Scan(&t, &p, &price); e != nil {
+			rows.Close()
+			return v, e
+		}
+		i, ok := teams[t]
+		pl, found := players[p]
+		if !ok || !found {
+			rows.Close()
+			return v, fmt.Errorf("invalid squad reference")
+		}
+		v.Teams[i].Purchases = append(v.Teams[i].Purchases, Purchase{pl, price})
+		if pl.Overseas {
+			v.Teams[i].Overseas++
+		}
+	}
+	e = rows.Err()
+	rows.Close()
+	if e != nil {
+		return v, e
+	}
+	if a != nil {
+		rows, e = tx.Query(ctx, `SELECT sequence_number,event_type,payload FROM auction_events WHERE auction_id=$1 AND room_id=$2 ORDER BY sequence_number DESC LIMIT 40`, a.ID, room)
+		if e != nil {
+			return v, e
+		}
+		for rows.Next() {
+			var ev Event
+			if e = rows.Scan(&ev.Seq, &ev.Type, &ev.Payload); e != nil {
+				rows.Close()
+				return v, e
+			}
+			v.Events = append(v.Events, ev)
+		}
+		e = rows.Err()
+		rows.Close()
+		if e != nil {
+			return v, e
+		}
+		if len(v.Events) > 0 {
+			v.Sequence = v.Events[0].Seq
+		}
+	}
+	return v, tx.Commit(ctx)
+}
