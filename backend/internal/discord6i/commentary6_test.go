@@ -142,8 +142,8 @@ func BenchmarkP6Narration(b *testing.B) {
 	c := newCommentary6()
 	_, _ = c.observe(fixture6(1, "PLAYER_NOMINATED", "Player", "", "BAT", `{}`), true)
 	v := fixture6(2, "BID_ACCEPTED", "Player", "MI", "BAT", `{"amount":"2.10"}`)
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+
+	for i := 0; b.Loop(); i++ {
 		v.seq = int64(i + 2)
 		if _, err := c.observe(v, true); err != nil {
 			b.Fatal(err)
