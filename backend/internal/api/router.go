@@ -13,7 +13,7 @@ import (
 	"github.com/sashank33v/ipl_auction_db/backend/internal/services"
 )
 
-func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler *handlers.MeHandler, roomHandler *handlers.RoomHandler, participantHandler *handlers.RoomParticipantHandler, teamHandler *handlers.TeamHandler, playerHandler *handlers.PlayerHandler, roomPlayerHandler *handlers.RoomPlayerHandler, auctionHandler *handlers.AuctionHandler, bidHandler *handlers.BidHandler, squadHandler *handlers.SquadHandler, nominationHandler *handlers.UnsoldNominationHandler, eventHandler *handlers.AuctionEventHandler, sessionService *services.SessionService, userService *services.UserService, realtimeHandler *handlers.RealtimeHandler) http.Handler {
+func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler *handlers.MeHandler, roomHandler *handlers.RoomHandler, participantHandler *handlers.RoomParticipantHandler, teamHandler *handlers.TeamHandler, playerHandler *handlers.PlayerHandler, roomPlayerHandler *handlers.RoomPlayerHandler, auctionHandler *handlers.AuctionHandler, bidHandler *handlers.BidHandler, squadHandler *handlers.SquadHandler, nominationHandler *handlers.UnsoldNominationHandler, eventHandler *handlers.AuctionEventHandler, sessionService *services.SessionService, userService *services.UserService, realtimeHandler *handlers.RealtimeHandler, analytics ...*handlers.AdminAnalyticsHandler) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(chimiddleware.RequestID)
@@ -54,6 +54,20 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 		r.Use(appmiddleware.Auth(sessionService))
 
 		r.Get("/auth/me", meHandler.GetMe)
+
+		if len(analytics) > 0 && analytics[0] != nil {
+			a := analytics[0]
+			r.Post("/activity/heartbeat", a.Heartbeat)
+			r.Group(func(r chi.Router) {
+				r.Use(appmiddleware.AdminOnly(userService.IsAdmin))
+				r.Use(appmiddleware.AuthRateLimit(120, time.Minute))
+				r.Get("/admin/analytics", a.Page)
+				r.Get("/admin/analytics/overview", a.Overview)
+				r.Get("/admin/analytics/live", a.Live)
+				r.Get("/admin/analytics/app.js", a.Script)
+				r.Get("/admin/analytics/styles.css", a.Styles)
+			})
+		}
 
 		r.Route("/rooms", func(r chi.Router) {
 			r.Post("/", roomHandler.CreateRoom)

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title>Arena Admin | Analytics</title>
+    <link rel="stylesheet" href="/admin/analytics/styles.css">
+    <script defer src="/admin/analytics/app.js"></script>
+</head>
+<body>
+<div class="shell">
+    <aside class="sidebar">
+        <div class="brand">ARENA <span>ADMIN</span></div>
+        <p class="muted">Operations & analytics</p>
+        <nav aria-label="Analytics navigation">
+            <button data-tab="overview" aria-pressed="true">Overview</button>
+            <button data-tab="users">User analytics</button>
+            <button data-tab="rooms">Rooms & auctions</button>
+            <button data-tab="bids">Bidding & players</button>
+            <button data-tab="teams">Franchises</button>
+            <button data-tab="retention">Engagement & retention</button>
+            <button data-tab="discord">Discord integration</button>
+            <button data-tab="health">System health</button>
+        </nav>
+        <p class="sidebar-note">Restricted administrator access.<br>
+            Auction operations are read-only here.</p>
+    </aside>
+
+    <main>
+        <header class="page-header">
+            <div>
+                <p class="eyebrow">IPL AUCTION ARENA</p>
+                <h1 id="page-title">Overview</h1>
+                <p class="muted">Product analytics and operational insights</p>
+            </div>
+            <button id="refresh" class="secondary">Refresh</button>
+        </header>
+
+        <form id="filters" class="filters">
+            <label>Period
+                <select id="period">
+                    <option value="1">Today</option>
+                    <option value="7" selected>Last 7 days</option>
+                    <option value="30">Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                    <option value="custom">Custom</option>
+                </select>
+            </label>
+            <label>From <input id="from" type="date"></label>
+            <label>To <input id="to" type="date"></label>
+            <button type="submit">Apply</button>
+            <button type="button" id="export" class="secondary" disabled>
+                Export daily CSV
+            </button>
+        </form>
+
+        <div class="status-row">
+            <span id="history-status" role="status">Loading analytics...</span>
+            <span id="live-status" role="status">Connecting...</span>
+        </div>
+
+        <section id="content" aria-live="polite">
+            <div class="panel">Loading dashboard...</div>
+        </section>
+
+        <footer>
+            Dates use Asia/Kolkata (IST). Live presence is an estimate,
+            not a count of people physically viewing the application.
+            Historical engagement reflects recorded signals.
+        </footer>
+    </main>
+</div>
+</body>
+</html>

@@ -95,7 +95,21 @@ func main() {
 	realtimeHandler := handlers.NewRealtimeHandler(ctx, repository.NewRealtimeRepository(db), sessionService, bidHandler, auctionService, cfg.FrontendURL)
 	realtimeHandler.SetOutboxHub(outboxHub)
 	participantHandler.SetPresence(realtimeHandler)
-	router := api.NewRouter(cfg.FrontendURL, authHandler, meHandler, roomHandler, participantHandler, teamHandler, playerHandler, roomPlayerHandler, auctionHandler, bidHandler, squadHandler, nominationHandler, eventHandler, sessionService, userService, realtimeHandler)
+	var analyticsHandler *handlers.AdminAnalyticsHandler
+	analyticsDone := make(chan struct{})
+	var analyticsService *services.AdminAnalyticsService
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("ARENA_ADMIN_ANALYTICS_ENABLED")), "true") {
+		analyticsDB, analyticsErr := database.OpenAnalytics(ctx, db, os.Getenv("ARENA_ADMIN_ANALYTICS_DATABASE_URL"))
+		if analyticsErr != nil {
+			log.Print("Admin analytics disabled: ", analyticsErr)
+		} else {
+			defer analyticsDB.Close()
+			analyticsService = services.NewAdminAnalyticsService(repository.NewAdminAnalyticsRepository(analyticsDB), realtimeHandler.AnalyticsPresence)
+			analyticsHandler = handlers.NewAdminAnalyticsHandler(analyticsService)
+			log.Print("Admin analytics enabled with isolated pool")
+		}
+	}
+	router := api.NewRouter(cfg.FrontendURL, authHandler, meHandler, roomHandler, participantHandler, teamHandler, playerHandler, roomPlayerHandler, auctionHandler, bidHandler, squadHandler, nominationHandler, eventHandler, sessionService, userService, realtimeHandler, analyticsHandler)
 
 	server := &http.Server{
 		Addr:              ":" + cfg.ServerPort,
@@ -113,6 +127,11 @@ func main() {
 		log.Fatalf("Auction recovery gate failed: %v", err)
 	}
 	log.Printf("Auction engine started; %d interrupted auctions require host resume", recovered)
+	if analyticsService != nil {
+		go func() { defer close(analyticsDone); analyticsService.Run(ctx) }()
+	} else {
+		close(analyticsDone)
+	}
 	engineDone := make(chan struct{})
 	go func() { defer close(engineDone); engine.Run(ctx) }()
 	outboxDone := make(chan struct{})
@@ -144,6 +163,7 @@ func main() {
 	realtimeHandler.Close()
 	<-engineDone
 	<-outboxDone
+	<-analyticsDone
 	actors.Close()
 	log.Println("Server stopped")
 }
