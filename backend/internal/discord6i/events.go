@@ -269,15 +269,25 @@ func (w *Worker) deliverEvents(ctx context.Context, sl Slot, ch string) error {
 			w.Metrics.EventsDelivered.Add(uint64(b.last - b.first + 1))
 			continue
 		}
+		msg, files := w.celebration(ctx, b)
 		if e = w.Store.markAttempt(ctx, b); e != nil {
 			return e
 		}
 		var created struct {
 			ID string `json:"id"`
 		}
-		e = w.Discord.json(ctx, "POST", channelPath(ch)+"/messages", b.message(), &created)
+		if len(files) > 0 {
+			e = w.Discord.mediaMessage(ctx, "POST", channelPath(ch)+"/messages", msg, files, nil, &w.Metrics.Media, &created)
+			// Definitive validation rejection only: preserve original text, nonce and marker.
+			if statusIs(e, 400) || statusIs(e, 413) {
+				w.Metrics.Media.fallback.Add(1)
+				e = w.Discord.json(ctx, "POST", channelPath(ch)+"/messages", b.message(), &created)
+			}
+		} else {
+			e = w.Discord.json(ctx, "POST", channelPath(ch)+"/messages", b.message(), &created)
+		}
 		if e != nil {
-			if errors.Is(e, context.Canceled) || errors.Is(e, context.DeadlineExceeded) || statusIs(e, 429) || statusIs(e, 400) || statusIs(e, 401) || statusIs(e, 403) || statusIs(e, 404) {
+			if errors.Is(e, context.Canceled) || errors.Is(e, context.DeadlineExceeded) || statusIs(e, 429) || statusIs(e, 400) || statusIs(e, 413) || statusIs(e, 401) || statusIs(e, 403) || statusIs(e, 404) {
 				q, c := context.WithTimeout(context.Background(), 2*time.Second)
 				defer c()
 				if x := w.Store.clearAttempt(q, b); x != nil {

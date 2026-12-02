@@ -73,6 +73,15 @@ func main() {
 		log.Print("PASS: restricted role, core write denied, live projections readable")
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--p2-check" {
+		q, c = context.WithTimeout(ctx, 3*time.Minute)
+		defer c()
+		if e = store.CheckP2(q, cfg, client); e != nil {
+			log.Fatal(e)
+		}
+		log.Print("PASS: media inventory and live Discord attachment metadata verified")
+		return
+	}
 	metrics := &discord6i.Metrics{}
 	worker := &discord6i.Worker{Cfg: cfg, Store: store, Discord: client, Metrics: metrics}
 	api := discord6i.API{Cfg: cfg, Store: store, Discord: client}

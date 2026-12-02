@@ -12,6 +12,8 @@ type Embed struct {
 	Title       string            `json:"title"`
 	Description string            `json:"description"`
 	Thumbnail   *Thumbnail        `json:"thumbnail,omitempty"`
+	Image       *Thumbnail        `json:"image,omitempty"`
+	Color       int               `json:"color,omitempty"`
 	Footer      map[string]string `json:"footer"`
 }
 type Thumbnail struct {
@@ -27,6 +29,7 @@ type Message struct {
 type Panel struct {
 	Key, Channel string
 	Body         Message
+	Files        []mediaFile `json:"-"`
 }
 
 func cut(s string, n int) string {
@@ -74,7 +77,7 @@ func panel(key, ch, title, desc, photo string) Panel {
 	if photo != "" {
 		e.Thumbnail = &Thumbnail{photo}
 	}
-	return Panel{key, ch, Message{Content: "", Embeds: []Embed{e}, Allowed: map[string][]string{"parse": {}}}}
+	return Panel{Key: key, Channel: ch, Body: Message{Content: "", Embeds: []Embed{e}, Allowed: map[string][]string{"parse": {}}}}
 }
 func render(s State, origin string) []Panel {
 	name := clean(s.Name)

@@ -9,6 +9,8 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -18,9 +20,11 @@ type Metrics struct {
 	LastSuccess                                                       atomic.Int64
 	EventsCaptured, EventsDelivered, EventFailures, EventRateLimits   atomic.Uint64
 	EventPending                                                      atomic.Int64
+	Media                                                             mediaStats
 }
 
 func (m *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer fmt.Fprintf(w, "arena_discord_media_cache_hits_total %d\narena_discord_media_cache_misses_total %d\narena_discord_media_fallback_total %d\narena_discord_media_uploads_total %d\narena_discord_media_retained_total %d\n", m.Media.hits.Load(), m.Media.misses.Load(), m.Media.fallback.Load(), m.Media.uploads.Load(), m.Media.retained.Load())
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	fmt.Fprintf(w, "arena_discord_cycles_total %d\narena_discord_failures_total %d\narena_discord_provisioned_total %d\narena_discord_reused_total %d\narena_discord_message_writes_total %d\narena_discord_permission_writes_total %d\narena_discord_last_success_unixtime %d\n", m.Cycles.Load(), m.Failures.Load(), m.Provisioned.Load(), m.Reused.Load(), m.Messages.Load(), m.PermissionWrites.Load(), m.LastSuccess.Load())
 	fmt.Fprintf(w, "arena_discord_events_captured_total %d\narena_discord_events_delivered_total %d\narena_discord_event_failures_total %d\narena_discord_event_rate_limits_total %d\narena_discord_events_pending %d\n", m.EventsCaptured.Load(), m.EventsDelivered.Load(), m.EventFailures.Load(), m.EventRateLimits.Load(), m.EventPending.Load())
@@ -33,6 +37,8 @@ type Worker struct {
 	Metrics      *Metrics
 	bot          string
 	presenceHTTP *http.Client
+	media        *Media
+	mediaRetry   map[string]time.Time
 }
 
 func (w *Worker) Run(ctx context.Context) error {
@@ -53,6 +59,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		defer cancel()
 		_, _ = conn.Exec(c, `SELECT pg_advisory_unlock(hashtextextended($1,0))`, "arena-discord6i:"+w.Cfg.GuildID)
 	}()
+	w.media = newMedia(w.Cfg.CoreURL, os.Getenv("DISCORD_BRAND_ASSET_DIR"), &w.Metrics.Media)
 	w.presenceHTTP = &http.Client{Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	// Initial Discord outage is not a reason to terminate the web API or core.
 	for ctx.Err() == nil {
@@ -332,6 +339,9 @@ func (w *Worker) reconcile(ctx context.Context, sl Slot) error {
 	}
 	state.Presence = w.presence(ctx, sl.Room)
 	panels := render(state, w.Cfg.ImageOrigin)
+	if w.media != nil {
+		panels = w.media.decorate(ctx, state, panels)
+	}
 	for _, p := range panels {
 		if e = w.upsert(ctx, sl, ids[p.Channel], p); e != nil {
 			return e
@@ -390,18 +400,39 @@ func (w *Worker) upsert(ctx context.Context, sl Slot, ch string, p Panel) error 
 		return e
 	}
 	digest := hash(string(raw))
+	if len(p.Files) > 0 {
+		digest = hash("p2-media-verified-v3:" + string(raw))
+	}
+	retryKey := sl.Generation + ":" + p.Key
+	if w.mediaRetry == nil {
+		w.mediaRetry = make(map[string]time.Time)
+	}
+	for key, at := range w.mediaRetry {
+		if time.Now().After(at) {
+			delete(w.mediaRetry, key)
+		}
+	}
+	remember := func(verified bool) string {
+		if verified {
+			delete(w.mediaRetry, retryKey)
+			return digest
+		}
+		w.mediaRetry[retryKey] = time.Now().Add(60 * time.Second)
+		return "degraded:" + digest
+	}
 	id, old, e := w.Store.message(ctx, sl.Generation, p.Key, ch)
 	if e != nil {
 		return e
 	}
-	if id != "" && old == digest {
+	if id != "" && (old == digest || (old == "degraded:"+digest && time.Now().Before(w.mediaRetry[retryKey]))) {
 		return nil
 	}
 	if id != "" {
-		e = w.Discord.json(ctx, "PATCH", channelPath(ch)+"/messages/"+id, p.Body, nil)
+		verified, editErr := w.editPanel(ctx, ch, id, p)
+		e = editErr
 		if e == nil {
 			w.Metrics.Messages.Add(1)
-			return w.Store.setMessage(ctx, sl.Generation, p.Key, ch, id, digest)
+			return w.Store.setMessage(ctx, sl.Generation, p.Key, ch, id, remember(verified))
 		}
 		if !statusIs(e, 404) {
 			return e
@@ -420,19 +451,18 @@ func (w *Worker) upsert(ctx context.Context, sl Slot, ch string, p Panel) error 
 	marker := p.Body.Embeds[0].Footer["text"]
 	for _, m := range recent {
 		if m.Author.ID == w.bot && len(m.Embeds) == 1 && m.Embeds[0].Footer["text"] == marker && snowflake.MatchString(m.ID) {
-			if e = w.Discord.json(ctx, "PATCH", channelPath(ch)+"/messages/"+m.ID, p.Body, nil); e != nil {
-				return e
+			verified, editErr := w.editPanel(ctx, ch, m.ID, p)
+			if editErr != nil {
+				return editErr
 			}
 			w.Metrics.Messages.Add(1)
-			return w.Store.setMessage(ctx, sl.Generation, p.Key, ch, m.ID, digest)
+			return w.Store.setMessage(ctx, sl.Generation, p.Key, ch, m.ID, remember(verified))
 		}
 	}
 	p.Body.Nonce = hash(sl.Generation + ":" + p.Key)[:24]
 	p.Body.Enforce = true
-	var created struct {
-		ID string `json:"id"`
-	}
-	e = w.Discord.json(ctx, "POST", channelPath(ch)+"/messages", p.Body, &created)
+	var created panelReceipt
+	verified, e := w.sendPanel(ctx, "POST", channelPath(ch)+"/messages", p, nil, &created)
 	if e != nil {
 		return e
 	}
@@ -440,7 +470,7 @@ func (w *Worker) upsert(ctx context.Context, sl Slot, ch string, p Panel) error 
 		return errors.New("invalid message response")
 	}
 	w.Metrics.Messages.Add(1)
-	return w.Store.setMessage(ctx, sl.Generation, p.Key, ch, created.ID, digest)
+	return w.Store.setMessage(ctx, sl.Generation, p.Key, ch, created.ID, remember(verified))
 }
 
 func (w *Worker) captureEvents(ctx context.Context) {
@@ -471,4 +501,94 @@ func (w *Worker) captureEvents(ctx context.Context) {
 	if e = w.Store.Pool.QueryRow(q, `SELECT count(*) FROM discord6i_event_queue q JOIN discord6i_slots s ON s.generation=q.generation WHERE s.guild_id=$1 AND q.delivered_at IS NULL`, w.Cfg.GuildID).Scan(&pending); e == nil {
 		w.Metrics.EventPending.Store(pending)
 	}
+}
+
+// Receipts are checked before marking a media panel delivered.
+type panelReceipt struct {
+	ID          string              `json:"id"`
+	Author      Identity            `json:"author"`
+	Attachments []discordAttachment `json:"attachments"`
+	Embeds      []Embed             `json:"embeds"`
+}
+
+func mediaReceiptOK(files []mediaFile, got []discordAttachment) bool {
+	for _, f := range files {
+		found := false
+		for _, a := range got {
+			if a.Filename == f.Name && snowflake.MatchString(a.ID) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+func (w *Worker) editPanel(ctx context.Context, ch, id string, p Panel) (bool, error) {
+	path := channelPath(ch) + "/messages/" + id
+	var prior, receipt panelReceipt
+	if len(p.Files) > 0 {
+		if e := w.Discord.json(ctx, "GET", path, nil, &prior); e != nil {
+			return false, e
+		}
+		if prior.ID != id || prior.Author.ID != w.bot {
+			return false, errors.New("dashboard media owner mismatch")
+		}
+	}
+	verified, e := w.sendPanel(ctx, "PATCH", path, p, receiptAttachments(ch, prior), &receipt)
+	if e != nil {
+		return false, e
+	}
+	if receipt.ID != id {
+		return false, errors.New("dashboard edit receipt identity mismatch")
+	}
+	return verified, nil
+}
+
+// A definitive media rejection can preserve a text panel, but cannot acknowledge the desired media digest.
+func (w *Worker) sendPanel(ctx context.Context, method, path string, p Panel, old []discordAttachment, out *panelReceipt) (bool, error) {
+	e := w.Discord.mediaMessage(ctx, method, path, p.Body, p.Files, old, &w.Metrics.Media, out)
+	// A definitive PATCH rejection of a retained ID is safe to retry once with fresh bytes.
+	// Never retry ambiguous transport failures or rate limits here.
+	if method == "PATCH" && len(old) > 0 && len(p.Files) > 0 && statusIs(e, 400) {
+		*out = panelReceipt{}
+		e = w.Discord.mediaMessage(ctx, method, path, p.Body, p.Files, nil, &w.Metrics.Media, out)
+	}
+	if e == nil {
+		if !snowflake.MatchString(out.ID) || out.Author.ID != w.bot {
+			return false, errors.New("dashboard receipt owner mismatch")
+		}
+		if !mediaReceiptOK(p.Files, receiptAttachments(panelChannel(path), *out)) {
+			log.Printf("discord6i media receipt incomplete key=%s expected=%d explicit=%d embeds=%d recognised=%d; retry scheduled", p.Key, len(p.Files), len(out.Attachments), len(out.Embeds), len(receiptAttachments(panelChannel(path), *out)))
+			return false, nil
+		}
+		return true, nil
+	}
+	if len(p.Files) == 0 || !(statusIs(e, 400) || statusIs(e, 413)) {
+		return false, e
+	}
+	w.Metrics.Media.fallback.Add(1)
+	log.Printf("discord6i media rejected key=%s; text fallback, media retry scheduled: %s", p.Key, e)
+	msg := p.Body
+	msg.Embeds = append([]Embed(nil), msg.Embeds...)
+	for i := range msg.Embeds {
+		v := &msg.Embeds[i]
+		if v.Thumbnail != nil && strings.HasPrefix(v.Thumbnail.URL, "attachment://") {
+			v.Thumbnail = nil
+		}
+		if v.Image != nil && strings.HasPrefix(v.Image.URL, "attachment://") {
+			v.Image = nil
+		}
+	}
+	*out = panelReceipt{}
+	e = w.Discord.mediaMessage(ctx, method, path, msg, nil, nil, &w.Metrics.Media, out)
+	if e != nil {
+		return false, e
+	}
+	if !snowflake.MatchString(out.ID) || out.Author.ID != w.bot {
+		return false, errors.New("dashboard fallback receipt owner mismatch")
+	}
+	return false, nil
 }
