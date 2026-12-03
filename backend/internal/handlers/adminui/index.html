@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,66 +9,43 @@
     <script defer src="/admin/analytics/app.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <div class="shell">
     <aside class="sidebar">
-        <div class="brand">ARENA <span>ADMIN</span></div>
-        <p class="muted">Operations & analytics</p>
-        <nav aria-label="Analytics navigation">
-            <button data-tab="overview" aria-pressed="true">Overview</button>
-            <button data-tab="users">User analytics</button>
-            <button data-tab="rooms">Rooms & auctions</button>
-            <button data-tab="bids">Bidding & players</button>
-            <button data-tab="teams">Franchises</button>
-            <button data-tab="retention">Engagement & retention</button>
-            <button data-tab="discord">Discord integration</button>
-            <button data-tab="health">System health</button>
-        </nav>
-        <p class="sidebar-note">Restricted administrator access.<br>
-            Auction operations are read-only here.</p>
-    </aside>
-
-    <main>
-        <header class="page-header">
-            <div>
-                <p class="eyebrow">IPL AUCTION ARENA</p>
-                <h1 id="page-title">Overview</h1>
-                <p class="muted">Product analytics and operational insights</p>
-            </div>
-            <button id="refresh" class="secondary">Refresh</button>
-        </header>
-
-        <form id="filters" class="filters">
-            <label>Period
-                <select id="period">
-                    <option value="1">Today</option>
-                    <option value="7" selected>Last 7 days</option>
-                    <option value="30">Last 30 days</option>
-                    <option value="90">Last 90 days</option>
-                    <option value="custom">Custom</option>
-                </select>
-            </label>
-            <label>From <input id="from" type="date"></label>
-            <label>To <input id="to" type="date"></label>
-            <button type="submit">Apply</button>
-            <button type="button" id="export" class="secondary" disabled>
-                Export daily CSV
-            </button>
-        </form>
-
-        <div class="status-row">
-            <span id="history-status" role="status">Loading analytics...</span>
-            <span id="live-status" role="status">Connecting...</span>
+        <div class="workspace-brand">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M7 24 15.8 6 25 24h-5.2l-4-9.1L11.7 24H7Z" fill="currentColor"/><path d="M11 21h10" stroke="currentColor" stroke-width="2"/></svg></span>
+            <div><div class="brand">Arena Admin</div><div class="workspace-caption">IPL Auction Arena</div></div>
         </div>
-
-        <section id="content" aria-live="polite">
-            <div class="panel">Loading dashboard...</div>
-        </section>
-
-        <footer>
-            Dates use Asia/Kolkata (IST). Live presence is an estimate,
-            not a count of people physically viewing the application.
-            Historical engagement reflects recorded signals.
-        </footer>
+        <nav aria-label="Analytics navigation">
+            <div class="nav-group"><div class="nav-heading">Workspace</div><button type="button" data-tab="overview" aria-pressed="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Overview</span></button><button type="button" data-tab="users" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.1a4 4 0 0 1 0 7.8M22 21v-2a4 4 0 0 0-3-3.9"/><circle cx="9" cy="7" r="4"/></svg><span>User analytics</span></button><button type="button" data-tab="retention" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16h18M7 15l4-4 4 3 6-7M17 7h4v4"/></svg><span>Engagement & retention</span></button></div>
+            <div class="nav-group"><div class="nav-heading">Auction operations</div><button type="button" data-tab="rooms" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12"/></svg><span>Rooms & auctions</span></button><button type="button" data-tab="bids" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 13-8-8m5 5 5-5 3 3-5 5m-5-5-5 5 3 3 5-5m1 4 7 7M3 22h9"/></svg><span>Bidding & players</span></button><button type="button" data-tab="teams" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 5 8 8 9 3-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span>Franchises</span></button></div>
+            <div class="nav-group"><div class="nav-heading">Platform</div><button type="button" data-tab="discord" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-3 2v-7.5A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="3"/></svg><span>Discord integration</span></button><button type="button" data-tab="health" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>System health</span></button></div>
+        </nav>
+        <div class="sidebar-foot">
+            <div class="access-note"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><div><strong>Restricted workspace</strong><span>Read-only auction access</span></div></div>
+            <div class="sidebar-caption">Administration</div>
+        </div>
+    </aside>
+    <main id="main-content" tabindex="-1">
+        <div class="topbar"><div class="breadcrumb"><span>Administration</span><span class="crumb-separator" aria-hidden="true">/</span><strong>Analytics</strong></div><div class="topbar-right"><div class="topbar-meta"><span>India Standard Time</span><span class="topbar-divider"></span><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>Administrator</span></div><div class="theme-switch" role="group" aria-label="Dashboard appearance"><button type="button" data-theme-choice="light" aria-pressed="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span>Light</span></button><button type="button" data-theme-choice="dark" aria-pressed="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.6A9 9 0 0 1 9.4 3.5a9 9 0 1 0 11.1 11.1Z"/></svg><span>Dark</span></button></div></div></div>
+        <div class="main-inner">
+            <header class="page-header">
+                <div><h1 id="page-title">Overview</h1><p class="page-description">Monitor product activity and auction operations.</p></div>
+                <div class="header-actions"><button type="button" id="refresh" class="secondary"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/></svg><span>Refresh</span></button><button type="button" id="export" class="secondary" disabled><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><span>Export CSV</span></button></div>
+            </header>
+            <form id="filters" class="filters" aria-label="Analytics reporting period">
+                <div class="filter-heading"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>Reporting period</span></div>
+                <div class="filter-fields">
+                    <label>Period<select id="period"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="custom">Custom</option></select></label>
+                    <label>From<input id="from" type="date"></label>
+                    <label>To<input id="to" type="date"></label>
+                    <button type="submit" class="primary">Apply</button>
+                </div>
+            </form>
+            <div class="status-row"><div class="status-item"><span class="status-dot" aria-hidden="true"></span><span id="history-status" role="status">Loading analytics...</span></div><div class="status-item"><span class="status-dot" aria-hidden="true"></span><span id="live-status" role="status">Connecting...</span></div></div>
+            <section id="content" aria-live="polite"><div class="panel empty-panel"><h2>Loading dashboard...</h2></div></section>
+            <footer><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><p>Dates use Asia/Kolkata (IST). Live presence is an estimate, not a count of people physically viewing the application. Historical engagement reflects recorded signals.</p></footer>
+        </div>
     </main>
 </div>
 </body>
