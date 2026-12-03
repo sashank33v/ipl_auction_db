@@ -48,6 +48,7 @@ type mediaEntry struct {
 }
 type mediaStats struct{ hits, misses, fallback, uploads, retained atomic.Uint64 }
 type Media struct {
+	signature  signatureCache
 	mu         sync.Mutex
 	cache      map[string]mediaEntry
 	bytes      int
@@ -127,6 +128,9 @@ func (m *Media) player(ctx context.Context, raw string) mediaFile {
 		return mediaFile{}
 	}
 	return m.cached("photo:"+raw, func() mediaFile {
+		if f := signatureLocalPhoto(raw); len(f.Data) > 0 {
+			return f
+		}
 		r, e := http.NewRequestWithContext(ctx, "GET", m.core+raw, nil)
 		if e != nil {
 			return mediaFile{}
@@ -219,19 +223,29 @@ func (m *Media) decorate(ctx context.Context, s State, panels []Panel) []Panel {
 					break
 				}
 				e.Color = b.Color
-				e.Title = cut(b.Name+" · purchases", 250)
-				e.Description = cut(e.Description+"\n\n"+b.Slogan+" · Home base: "+b.Home, 3900)
+				e.Title = cut(b.Name+" · War Room", 250)
+				e.Description = cut(
+					b.Slogan+" · Home: "+b.Home+
+						"\nOpen the controls below for the complete squad.",
+					3900,
+				)
+
 				badge := m.artwork(b.Code, "logo")
 				if len(badge.Data) == 0 {
 					badge = builtin(strings.ToLower(b.Code) + "-badge.png")
 				}
-				// Current branding policy: original crest and stadium only. No jersey or composite banner.
-				p.Files = append(p.Files, badge)
-				e.Thumbnail = &Thumbnail{"attachment://" + badge.Name}
-				if stadium := m.artwork(b.Code, "stadium"); len(stadium.Data) > 0 {
-					p.Files = append(p.Files, stadium)
-					e.Image = &Thumbnail{"attachment://" + stadium.Name}
+
+				if len(badge.Data) > 0 {
+					p.Files = append(p.Files, badge)
+					e.Thumbnail = &Thumbnail{
+						"attachment://" + badge.Name,
+					}
 				}
+
+				// Stadium artwork is now available on demand.
+				// Do not dominate every public summary with it.
+				e.Image = nil
+
 				break
 			}
 		}

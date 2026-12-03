@@ -56,7 +56,16 @@ func TestP5WarRoom(t *testing.T) {
 				t.Fatal("profile")
 			}
 		case "planner":
-			if m.Components[1].Components[0].MaxValues != 11 {
+			found := false
+			for _, row := range m.Components {
+				for _, c := range row.Components {
+					if strings.HasSuffix(c.CustomID, ":xi_preview") &&
+						c.MaxValues == 11 {
+						found = true
+					}
+				}
+			}
+			if !found {
 				t.Fatal("XI max")
 			}
 		case "history":

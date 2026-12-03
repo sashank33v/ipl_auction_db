@@ -467,7 +467,7 @@ func livePanel4(s State, photo string) Panel {
 		hero.WriteString("\n**No current nomination**\n")
 	}
 	hero.WriteString("Read-only · bid/vote on the Arena website. Discord may lag.")
-	p := panel("live", "live-auction", "🏏 Auction Arena • Live desk", hero.String(), photo)
+	p := panel("live", "live-auction", "ARENA / LIVE • Broadcast desk", hero.String(), photo)
 	e := &p.Body.Embeds[0]
 	add := func(name, value string, inline bool) {
 		if strings.TrimSpace(value) == "" {
@@ -534,5 +534,6 @@ func livePanel4(s State, photo string) Panel {
 		}
 		add("Spending leaders", strings.Join(lines, "\n"), false)
 	}
+	signatureCompactLive(s, &p)
 	return p
 }

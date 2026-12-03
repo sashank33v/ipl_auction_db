@@ -22,7 +22,11 @@ type SelectOption struct {
 
 func controlID(gen, action string) string { return "arena3:" + gen + ":" + action }
 func button3(gen, action, label string) Component {
-	return Component{Type: 2, Style: 2, Label: label, CustomID: controlID(gen, action)}
+	style := 2
+	if action == "myteam" || action == "own" {
+		style = 1
+	}
+	return Component{Type: 2, Style: style, Label: label, CustomID: controlID(gen, action)}
 }
 func addControls(p *Panel, gen string, s State) {
 	if !uuid.MatchString(gen) {
@@ -30,13 +34,13 @@ func addControls(p *Panel, gen string, s State) {
 	}
 	switch p.Key {
 	case "live":
-		p.Body.Components = []Component{{Type: 1, Components: []Component{button3(gen, "live", "Auction snapshot"), button3(gen, "queue", "Upcoming pool"), button3(gen, "skip", "Smart Skip")}}, {Type: 1, Components: []Component{button3(gen, "battle", "Bid battle"), button3(gen, "categories", "Category progress"), button3(gen, "records", "Top 10 sales"), button3(gen, "spending", "Spending"), button3(gen, "presence", "Presence")}}}
+		p.Body.Components = []Component{{Type: 1, Components: []Component{button3(gen, "live", "Player & snapshot"), button3(gen, "queue", "Upcoming pool"), button3(gen, "skip", "Smart Skip status"), button3(gen, "myteam", "My War Room")}}, {Type: 1, Components: []Component{button3(gen, "battle", "Bid battle"), button3(gen, "categories", "Category progress"), button3(gen, "records", "Top 10 sales"), button3(gen, "spending", "Spending"), button3(gen, "presence", "Room overview")}}}
 		opts := categoryOptions4(s)
 		if len(opts) > 0 {
 			p.Body.Components = append(p.Body.Components, Component{Type: 1, Components: []Component{{Type: 3, CustomID: controlID(gen, "category"), Placeholder: "Top 5 sales by category", Options: opts}}})
 		}
 	case "teams":
-		p.Body.Components = []Component{{Type: 1, Components: []Component{button3(gen, "own", "My franchise"), button3(gen, "compare", "Compare franchises"), button3(gen, "history", "My purchases"), button3(gen, "planner", "Plan Playing XI")}}}
+		p.Body.Components = []Component{{Type: 1, Components: []Component{button3(gen, "own", "My Team Preview"), button3(gen, "compare", "Compare franchises"), button3(gen, "history", "My purchases"), button3(gen, "planner", "Playing XI"), button3(gen, "finance", "Spending Analysis")}}}
 		opts := []SelectOption{}
 		for _, t := range s.Teams {
 			if uuid.MatchString(t.ID) && len(opts) < 25 {
@@ -46,7 +50,36 @@ func addControls(p *Panel, gen string, s State) {
 		if len(opts) > 0 {
 			p.Body.Components = append(p.Body.Components, Component{Type: 1, Components: []Component{{Type: 3, CustomID: controlID(gen, "team"), Placeholder: "View a franchise", Options: opts}}})
 		}
-		p.Body.Components = append(p.Body.Components, Component{Type: 1, Components: []Component{{Type: 3, CustomID: controlID(gen, "role"), Placeholder: "Filter my squad by role", Options: []SelectOption{{"All roles", "ALL"}, {"Batters", "BAT"}, {"Bowlers", "BOWL"}, {"All-rounders", "AR"}, {"Wicketkeepers", "WK"}}}}})
+		p.Body.Components = append(p.Body.Components, Component{Type: 1, Components: []Component{{Type: 3, CustomID: controlID(gen, "role"), Placeholder: "Filter my squad by role", Options: []SelectOption{{"All roles", "ALL"}, {"Batters", "BAT"}, {"Bowlers", "BOWL"}, {"All-rounders", "AR"}, {"Wicketkeepers", "WK"}, {"Domestic", "IND"}, {"Overseas", "OS"}}}}})
+	case "commentary":
+		p.Body.Components = []Component{{
+			Type: 1, Components: []Component{{
+				Type:        3,
+				CustomID:    controlID(gen, "commentary_filter"),
+				Placeholder: "Filter recent commentary",
+				Options: []SelectOption{
+					{"All recent events", "ALL"},
+					{"Accepted bids", "BID"},
+					{"Sold players", "SOLD"},
+					{"Unsold players", "UNSOLD"},
+					{"Player reveals", "REVEAL"},
+					{"Auction lifecycle", "ROOM"},
+					{"Smart Skip", "SKIP"},
+				},
+			}},
+		}}
+	default:
+		if strings.HasPrefix(p.Key, "team-") &&
+			uuid.MatchString(strings.TrimPrefix(p.Key, "team-")) {
+			p.Body.Components = []Component{
+				{
+					Type: 1,
+					Components: []Component{
+						button3(gen, p.Key, "View Squad & Purchases"),
+					},
+				},
+			}
+		}
 	}
 }
 func parseControl(id string, values []string) (gen, action, value string, ok bool) {
@@ -56,8 +89,16 @@ func parseControl(id string, values []string) (gen, action, value string, ok boo
 	}
 	gen, action = parts[1], parts[2]
 	switch action {
-	case "live", "queue", "skip", "own", "compare", "battle", "categories", "records", "spending", "presence", "history", "planner":
+	case "live", "queue", "skip", "own", "compare", "battle", "categories", "records", "spending", "presence", "history", "planner", "finance", "myteam":
 		ok = len(values) == 0
+	case "commentary_filter":
+		if len(values) == 1 {
+			switch values[0] {
+			case "ALL", "BID", "SOLD", "UNSOLD", "REVEAL", "ROOM", "SKIP":
+				value = values[0]
+				ok = true
+			}
+		}
 	case "category":
 		if len(values) == 1 && categoryToken4.MatchString(values[0]) {
 			value = values[0]
@@ -71,19 +112,32 @@ func parseControl(id string, values []string) (gen, action, value string, ok boo
 	case "role":
 		if len(values) == 1 {
 			switch values[0] {
-			case "ALL", "BAT", "BOWL", "AR", "WK":
+			case "ALL", "BAT", "BOWL", "AR", "WK", "IND", "OS":
 				value = values[0]
 				ok = true
 			}
 		}
 	}
+	if strings.HasPrefix(action, "team-") &&
+		uuid.MatchString(strings.TrimPrefix(action, "team-")) &&
+		len(values) == 0 {
+		value = strings.TrimPrefix(action, "team-")
+		ok = true
+	}
 	return
 }
 func controlPanel(action string) string {
+	if action == "commentary_filter" {
+		return "commentary"
+	}
+	if strings.HasPrefix(action, "team-") &&
+		uuid.MatchString(strings.TrimPrefix(action, "team-")) {
+		return action
+	}
 	switch action {
-	case "live", "queue", "skip", "battle", "categories", "records", "spending", "presence", "category":
+	case "live", "queue", "skip", "battle", "categories", "records", "spending", "presence", "category", "myteam":
 		return "live"
-	case "own", "compare", "team", "role", "history", "planner":
+	case "own", "compare", "team", "role", "history", "planner", "finance":
 		return "teams"
 	}
 	return ""
@@ -103,6 +157,10 @@ func roleGroup(role string) string {
 }
 func privateView(s State, user, action, value string) (string, string) {
 	switch action {
+	case "commentary_filter":
+		return "Recent commentary / " + clean(value),
+			commentary(signatureEventFilter(s, value)) +
+				"\n\nFiltered from the recent committed-event window."
 	case "live":
 		return "Auction snapshot", liveDescription4(s)
 	case "skip":
@@ -142,7 +200,7 @@ func privateView(s State, user, action, value string) (string, string) {
 				fmt.Fprintf(&b, "**Purse:** %s · **Squad:** %d/%d · **Overseas:** %d/%d\n\n", money(t.Purse), len(t.Purchases), s.MaxSquad, t.Overseas, s.MaxOverseas)
 				n := 0
 				for _, p := range t.Purchases {
-					if action == "role" && value != "ALL" && roleGroup(p.Player.Role) != value {
+					if action == "role" && !signatureFilter(p.Player, value) {
 						continue
 					}
 					n++

@@ -91,7 +91,9 @@ func Test6IRender(t *testing.T) {
 	if !strings.Contains(panels[3].Body.Embeds[0].Description, "SOLD") {
 		t.Fatal("missing commentary")
 	}
-	if !strings.Contains(panels[2].Body.Embeds[0].Description, "25.") {
+	if !strings.Contains(
+		panels[2].Body.Embeds[0].Fields[2].Value, "25/25",
+	) {
 		t.Fatal("missing purchase")
 	}
 }

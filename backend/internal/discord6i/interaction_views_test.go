@@ -15,7 +15,7 @@ func TestP3Controls(t *testing.T) {
 	for i := range panels {
 		addControls(&panels[i], p3gen, s)
 	}
-	if len(panels[0].Body.Components) != 3 || len(panels[1].Body.Components) != 3 || len(panels[2].Body.Components) != 0 {
+	if len(panels[0].Body.Components) != 3 || len(panels[1].Body.Components) != 3 || len(panels[2].Body.Components) != 1 {
 		t.Fatal("controls not scoped")
 	}
 	for _, p := range panels {

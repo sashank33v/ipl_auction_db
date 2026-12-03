@@ -120,7 +120,7 @@ func TestP2BrandOverrideAndDecorate(t *testing.T) {
 	m := newMedia(server.URL, root, &mediaStats{})
 	state := State{Current: &Player{Name: "Test", Image: ""}, Teams: []Team{{ID: "t", Code: "PBKS", Purse: "120"}}}
 	p := m.decorate(context.Background(), state, render(state, ""))
-	if len(p) != 4 || len(p[0].Files) != 1 || !bytes.Equal(p[0].Files[0].Data, defaultPhoto) || len(p[2].Files) != 2 || p[2].Body.Embeds[0].Color != franchiseBrands["PBKS"].Color || !bytes.Equal(p[2].Files[0].Data, b) {
+	if len(p) != 4 || len(p[0].Files) != 1 || !bytes.Equal(p[0].Files[0].Data, defaultPhoto) || len(p[2].Files) != 1 || p[2].Body.Embeds[0].Color != franchiseBrands["PBKS"].Color || !bytes.Equal(p[2].Files[0].Data, b) {
 		t.Fatal("incorrect decoration")
 	}
 	state.Leader = "t"
@@ -128,8 +128,8 @@ func TestP2BrandOverrideAndDecorate(t *testing.T) {
 	if len(live.Files) != 2 || live.Body.Embeds[0].Author == nil || !strings.HasPrefix(live.Body.Embeds[0].Author.IconURL, "attachment://pbks-logo-") || live.Body.Embeds[0].Color != franchiseBrands["PBKS"].Color || !bytes.Equal(live.Files[0].Data, defaultPhoto) {
 		t.Fatal("P4 leader crest, theme and player photo must coexist")
 	}
-	if !strings.HasPrefix(p[2].Files[1].Name, "pbks-stadium-") {
-		t.Fatal("stadium must replace composite and jersey")
+	if p[2].Body.Embeds[0].Image != nil {
+		t.Fatal("stadium must be on demand, not in public summary")
 	}
 	for _, v := range p {
 		if !validPanel(v) {
