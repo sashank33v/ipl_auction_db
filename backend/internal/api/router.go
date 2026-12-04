@@ -83,6 +83,7 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 			r.Get("/{id}/participants", participantHandler.GetRoomParticipants)
 
 			r.Get("/{roomID}/teams", teamHandler.GetTeamsByRoom)
+			r.Put("/{roomID}/franchise", teamHandler.ChangeOwnFranchise)
 			r.Get(
 				"/{roomID}/participants/{participantID}/team",
 				teamHandler.GetTeamByParticipant,
