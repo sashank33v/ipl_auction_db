@@ -43,7 +43,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not 0 <= size <= 8192:
             return self.send_error(413)
         data = self.rfile.read(size) if size else None
-        headers = {k: self.headers[k] for k in ('Cookie','Origin','Content-Type') if self.headers.get(k)}
+        headers = {k: self.headers[k] for k in ('Cookie','Origin','Content-Type','Accept') if self.headers.get(k)}
         conn = http.client.HTTPConnection('127.0.0.1', self.server.discord_port, timeout=45 if path == '/discord/oauth/callback' else 10)
         try:
             conn.request(self.command, self.path, body=data, headers=headers)
@@ -53,7 +53,10 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError('oversize response')
             status = res.status
             ctype = res.getheader('Content-Type', 'application/json')
+            csp = res.getheader('Content-Security-Policy')
+            vary = res.getheader('Vary')
         except (OSError, http.client.HTTPException, ValueError):
+            csp = vary = None
             status, ctype, payload = 503, 'application/json', b'{"error":"Discord companion unavailable; auction continues"}'
         finally:
             conn.close()
@@ -62,6 +65,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('X-Content-Type-Options', 'nosniff')
+        if csp:
+            self.send_header('Content-Security-Policy', csp)
+        if vary:
+            self.send_header('Vary', vary)
         self.send_header('Content-Length', str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)

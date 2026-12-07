@@ -110,7 +110,7 @@ func (a API) callback(w http.ResponseWriter, r *http.Request, u, h string) {
 		fail(w, 409, "Discord identity could not be linked")
 		return
 	}
-	reply(w, 200, map[string]string{"status": "linked", "next": "Return to your Arena room and check Discord access."})
+	oauthLinked(w, r)
 }
 func (a API) unlink(w http.ResponseWriter, r *http.Request, u, h string) {
 	if a.Store.unlink(r.Context(), u) != nil {
