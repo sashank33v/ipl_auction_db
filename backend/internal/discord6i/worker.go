@@ -388,6 +388,7 @@ func (w *Worker) reconcile(ctx context.Context, sl Slot) error {
 	}
 	if w.media != nil {
 		panels = w.media.decorate(ctx, state, panels)
+		panels = w.media.signatureDecorate(ctx, state, panels)
 	}
 	for _, p := range panels {
 		if e = w.upsert(ctx, sl, ids[p.Channel], p); e != nil {

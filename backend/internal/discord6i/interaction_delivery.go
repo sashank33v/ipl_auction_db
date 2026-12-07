@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-var p3Actions = [...]string{"live", "queue", "skip", "own", "compare", "team", "role", "battle", "categories", "records", "category", "spending", "presence", "history", "planner", "squad", "page", "historypage", "filter", "player", "xi_preview"}
+var p3Actions = [...]string{"live", "queue", "skip", "own", "compare", "team", "role", "battle", "categories", "records", "category", "spending", "presence", "history", "planner", "squad", "page", "historypage", "filter", "player", "xi_preview", "myteam", "teamcard", "finance", "stadium", "commentary_filter"}
 
 type InteractionMetrics struct {
 	Action                                                                        [len(p3Actions)]atomic.Uint64
@@ -150,10 +150,13 @@ func (g *InteractionGateway) handle(ctx context.Context, i interaction3) {
 	gen, act, val, ok := parseControl(i.Data.CustomID, i.Data.Values)
 	source := i.Message.ID
 	panelKey := controlPanel(act)
+	if strings.HasPrefix(act, "team-") {
+		act = "teamcard"
+	}
 	session, token, privateAct, privateOK := g.readWar5(i, time.Now())
 	isPrivate := strings.HasPrefix(i.Data.CustomID, "arena3:p5:")
 	if isPrivate {
-		gen, act, source, panelKey, ok = session.Gen, privateAct, session.Source, "teams", privateOK
+		gen, act, source, panelKey, ok = session.Gen, privateAct, session.Source, session.Panel, privateOK
 	} else {
 		ok = ok && ((i.Data.ComponentType == 2 && len(i.Data.Values) == 0) || (i.Data.ComponentType == 3 && len(i.Data.Values) == 1))
 	}
@@ -178,7 +181,9 @@ func (g *InteractionGateway) handle(ctx context.Context, i interaction3) {
 				}
 				room2, user2, err := g.Store.interactionMember(q, gen, i.Guild, i.Channel, source, i.Member.User.ID, panelKey)
 				if err == nil && room2 == room && user2 == user {
-					if panelKey == "teams" {
+					if panelKey == "teams" ||
+						strings.HasPrefix(panelKey, "team-") ||
+						act == "myteam" || isPrivate {
 						if act == "compare" && !isPrivate {
 							title, body = "Franchise comparison · investment ranking", warCompare5(s, user)
 							allowed = true
@@ -186,18 +191,18 @@ func (g *InteractionGateway) handle(ctx context.Context, i interaction3) {
 							target := ""
 							if isPrivate {
 								target = session.Team
-							} else if act == "team" {
+							} else if act == "team" || act == "teamcard" {
 								target = val
 							}
 							t, found := warTeam5(s, user, target)
 							if found {
 								if !isPrivate {
-									token, _ = g.openWar5(i, gen, room, user, t.ID, time.Now())
+									token, _ = g.openWar5(i, gen, room, user, t.ID, time.Now(), panelKey)
 								}
 								var photo *Player
 								values := i.Data.Values
 								msg, photo = warView5(s, user, t, token, act, values)
-								files = g.warMedia5(q, &msg, t, photo)
+								files = g.warMedia5(q, &msg, t, photo, s, t.User == user, act, values)
 								// Recheck source and actor after potentially slow media resolution.
 								room3, user3, err := g.Store.interactionMember(q, gen, i.Guild, i.Channel, source, i.Member.User.ID, panelKey)
 								allowed = err == nil && room3 == room && user3 == user
@@ -209,6 +214,31 @@ func (g *InteractionGateway) handle(ctx context.Context, i interaction3) {
 					} else {
 						title, body = privateView(s, user, act, val)
 						allowed = true
+					}
+
+					if allowed && len(msg.Embeds) == 0 && g.warMedia != nil {
+						f := signaturePrivateGraphic(q, g.warMedia, s, act, val)
+						if len(f.Data) > 0 {
+							msg = Message{
+								Embeds: []Embed{{
+									Title:       cut(title, 250),
+									Description: cut(body, 3900),
+									Color:       0xDDBE86,
+									Image:       &Thumbnail{"attachment://" + f.Name},
+									Footer: map[string]string{
+										"text": "Arena • private read-only view",
+									},
+								}},
+								Allowed: map[string][]string{"parse": {}},
+							}
+							files = []mediaFile{f}
+
+							room3, user3, err := g.Store.interactionMember(
+								q, gen, i.Guild, i.Channel, source,
+								i.Member.User.ID, panelKey,
+							)
+							allowed = err == nil && room3 == room && user3 == user
+						}
 					}
 				}
 			}

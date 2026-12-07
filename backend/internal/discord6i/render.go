@@ -98,7 +98,7 @@ func render(s State, origin string) []Panel {
 	}
 	out := []Panel{livePanel4(s, photo)}
 
-	roster := "**Franchise overview**\n"
+	roster := "**Franchise War Room**\nOpen My Team Preview for a private visual squad.\n\n"
 	for _, t := range s.Teams {
 		presence := s.Presence[t.User]
 		if presence == "" {
@@ -112,13 +112,9 @@ func render(s State, origin string) []Panel {
 	if len(s.Teams) == 0 {
 		roster += "No franchises yet."
 	}
-	out = append(out, panel("teams", "franchises", "Franchises", roster, ""))
+	out = append(out, panel("teams", "franchises", "ARENA / Franchise Exchange", roster, ""))
 	for _, t := range s.Teams {
-		body := fmt.Sprintf("**Remaining purse:** ₹%s Cr\n**Squad:** %d/%d (minimum %d) · Domestic %d · Overseas %d/%d\n\n", val(t.Purse), len(t.Purchases), s.MaxSquad, s.MinSquad, len(t.Purchases)-t.Overseas, t.Overseas, s.MaxOverseas)
-		for i, p := range t.Purchases {
-			body += fmt.Sprintf("%d. %s — ₹%s Cr%s\n", i+1, cut(clean(p.Player.Name), 85), val(p.Price), map[bool]string{true: " ✈", false: ""}[p.Player.Overseas])
-		}
-		out = append(out, panel("team-"+t.ID, "franchises", clean(t.Code)+" · purchases", body, ""))
+		out = append(out, premiumPublicTeam(s, t))
 	}
 	out = append(out, panel("commentary", "commentary", "Auction commentary", commentary(s), ""))
 	return out

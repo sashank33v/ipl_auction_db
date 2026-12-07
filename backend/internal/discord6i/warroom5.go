@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -17,10 +16,11 @@ const warPage5 = 8
 
 type warSession5 struct {
 	Gen, Guild, Channel, Source, Discord, Room, User, Team string
+	Panel                                                  string
 	Expires                                                time.Time
 }
 
-func (g *InteractionGateway) openWar5(i interaction3, gen, room, user, team string, now time.Time) (string, bool) {
+func (g *InteractionGateway) openWar5(i interaction3, gen, room, user, team string, now time.Time, sourceKeys ...string) (string, bool) {
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return "", false
@@ -39,7 +39,23 @@ func (g *InteractionGateway) openWar5(i interaction3, gen, room, user, team stri
 	if len(g.war) >= warLimit5 {
 		return "", false
 	}
-	g.war[token] = warSession5{gen, i.Guild, i.Channel, i.Message.ID, i.Member.User.ID, room, user, team, now.Add(warTTL5)}
+	sourceKey := "teams"
+	if len(sourceKeys) > 0 {
+		sourceKey = sourceKeys[0]
+	}
+
+	g.war[token] = warSession5{
+		Gen:     gen,
+		Guild:   i.Guild,
+		Channel: i.Channel,
+		Source:  i.Message.ID,
+		Discord: i.Member.User.ID,
+		Room:    room,
+		User:    user,
+		Team:    team,
+		Panel:   sourceKey,
+		Expires: now.Add(warTTL5),
+	}
 	return token, true
 }
 
@@ -59,7 +75,7 @@ func (g *InteractionGateway) readWar5(i interaction3, now time.Time) (warSession
 	}
 	n := len(i.Data.Values)
 	switch p[3] {
-	case "squad", "history", "planner":
+	case "squad", "history", "planner", "finance", "stadium", "compare":
 		ok = i.Data.ComponentType == 2 && n == 0
 	case "page", "historypage", "filter", "player":
 		ok = i.Data.ComponentType == 3 && n == 1
@@ -80,7 +96,12 @@ func warTeam5(s State, user, team string) (Team, bool) {
 	return Team{}, false
 }
 func warButton5(token, action, label string) Component {
-	return Component{Type: 2, Style: 2, Label: label, CustomID: "arena3:p5:" + token + ":" + action}
+	style := 2
+	if action == "squad" {
+		style = 1
+	}
+	return Component{Type: 2, Style: style, Label: label,
+		CustomID: "arena3:p5:" + token + ":" + action}
 }
 func warSelect5(token, action, label string, opts []SelectOption) Component {
 	return Component{Type: 1, Components: []Component{{Type: 3, CustomID: "arena3:p5:" + token + ":" + action, Placeholder: label, Options: opts}}}
@@ -178,7 +199,7 @@ func warView5(s State, user string, t Team, token, action string, values []strin
 	if own {
 		title += " · Your franchise"
 	}
-	e := Embed{Title: title, Description: warSummary5(s, t), Footer: map[string]string{"text": "Arena • private view • controls expire after 10 minutes"}}
+	e := Embed{Title: title, Description: "Read-only franchise dashboard.", Fields: premiumSummaryFields(s, t), Footer: map[string]string{"text": "Arena • private view • controls expire after 10 minutes"}}
 	if b, ok := brand(t.Code); ok {
 		e.Color = b.Color
 		e.Description += "\n" + b.Slogan + " · " + b.Home
@@ -186,17 +207,59 @@ func warView5(s State, user string, t Team, token, action string, values []strin
 	msg := Message{Allowed: map[string][]string{"parse": {}}}
 	var photo *Player
 	if token != "" {
-		buttons := []Component{warButton5(token, "squad", "Squad"), warButton5(token, "history", "Purchase history")}
-		if own && !warFrozen5(s) {
-			buttons = append(buttons, warButton5(token, "planner", "Plan Playing XI"))
+		squadLabel := "Team Preview"
+		historyLabel := "Purchases"
+		if own {
+			squadLabel = "My Team Preview"
+			historyLabel = "My Purchases"
 		}
-		msg.Components = append(msg.Components, Component{Type: 1, Components: buttons})
+
+		buttons := []Component{
+			warButton5(token, "squad", squadLabel),
+			warButton5(token, "history", historyLabel),
+			warButton5(token, "finance", "Spending Analysis"),
+			warButton5(token, "compare", "Compare Franchises"),
+			warButton5(token, "stadium", "Home Stadium"),
+		}
+
+		if own && !warFrozen5(s) {
+			buttons = append(
+				buttons,
+				warButton5(token, "planner", "Playing XI"),
+			)
+		}
+
+		for len(buttons) > 0 {
+			n := min5(5, len(buttons))
+			msg.Components = append(
+				msg.Components,
+				Component{Type: 1, Components: buttons[:n]},
+			)
+			buttons = buttons[n:]
+		}
 	}
 	value := ""
 	if len(values) > 0 {
 		value = values[0]
 	}
 	switch action {
+	case "finance":
+		e.Title = clean(t.Code) + " · Spending analysis"
+		e.Description = premiumFinance(t)
+
+	case "compare":
+		e.Title = "Franchise comparison"
+		e.Fields = nil
+		e.Description = warCompare5(s, user)
+
+	case "stadium":
+		e.Title = clean(t.Code) + " · Home stadium"
+		e.Fields = nil
+		e.Description = "Franchise home-ground artwork."
+		if b, ok := brand(t.Code); ok {
+			e.Description = b.Name + " · " + b.Home + "\n" + b.Slogan
+		}
+
 	case "planner":
 		if !own || warFrozen5(s) {
 			e.Description = "Playing XI planning is unavailable for this view."
@@ -224,6 +287,7 @@ func warView5(s State, user string, t Team, token, action string, values []strin
 		body, _ := warXI5(t, values)
 		e.Description += "\n\n" + body
 	case "player":
+		e.Fields = nil
 		e.Description = "Player unavailable in this franchise."
 		for _, p := range t.Purchases {
 			if p.Player.ID == value && uuid.MatchString(value) {
@@ -243,38 +307,9 @@ func warView5(s State, user string, t Team, token, action string, values []strin
 			}
 		}
 	default:
-		history := action == "history" || action == "historypage"
-		filter := "ALL"
-		page := 0
-		if action == "filter" || action == "role" {
-			filter = value
-		}
-		if action == "page" || action == "historypage" {
-			parts := strings.Split(value, "/")
-			if len(parts) == 2 {
-				filter = parts[0]
-				n, err := strconv.Atoi(parts[1])
-				if err == nil && n >= 0 && n < 4 {
-					page = n
-				}
-			}
-		}
-		switch filter {
-		case "ALL", "BAT", "BOWL", "AR", "WK":
-		default:
-			filter = "ALL"
-		}
-		if history {
-			filter = "ALL"
-		}
-		picks := []Purchase{}
-		for _, p := range t.Purchases {
-			if filter == "ALL" || roleGroup(p.Player.Role) == filter {
-				picks = append(picks, p)
-			}
-		}
-		pages := max5(1, (len(picks)+warPage5-1)/warPage5)
-		page = min5(page, pages-1)
+		picks, filter, page, pages, history :=
+			premiumPage(t, action, values)
+
 		heading := "Squad · " + filter
 		if history {
 			heading = "Purchase history · acquisition order"
@@ -300,7 +335,7 @@ func warView5(s State, user string, t Team, token, action string, values []strin
 		}
 		if token != "" {
 			if !history {
-				msg.Components = append(msg.Components, warSelect5(token, "filter", "Filter squad by role", []SelectOption{{"All roles", "ALL"}, {"Batters", "BAT"}, {"Bowlers", "BOWL"}, {"All-rounders", "AR"}, {"Wicketkeepers", "WK"}}))
+				msg.Components = append(msg.Components, warSelect5(token, "filter", "Filter squad by role", []SelectOption{{"All roles", "ALL"}, {"Batters", "BAT"}, {"Bowlers", "BOWL"}, {"All-rounders", "AR"}, {"Wicketkeepers", "WK"}, {"Domestic", "IND"}, {"Overseas", "OS"}}))
 			}
 			if pages > 1 {
 				opts := []SelectOption{}
@@ -330,30 +365,94 @@ func warView5(s State, user string, t Team, token, action string, values []strin
 	return msg, photo
 }
 
-func (g *InteractionGateway) warMedia5(ctx context.Context, msg *Message, t Team, photo *Player) []mediaFile {
-	if g.warMedia == nil {
+func (g *InteractionGateway) warMedia5(
+	ctx context.Context,
+	msg *Message,
+	t Team,
+	photo *Player,
+	s State,
+	own bool,
+	action string,
+	values []string,
+) []mediaFile {
+	if g.warMedia == nil || len(msg.Embeds) == 0 {
 		return nil
 	}
+
 	e := &msg.Embeds[0]
 	files := []mediaFile{}
+
 	if photo != nil {
 		f := g.warMedia.player(ctx, photo.Image)
 		if len(f.Data) == 0 {
-			f = g.warMedia.player(ctx, "/assets/players/default-player.webp")
+			f = g.warMedia.player(
+				ctx, "/assets/players/default-player.webp",
+			)
 		}
 		if len(f.Data) > 0 {
 			files = append(files, f)
 			e.Thumbnail = &Thumbnail{"attachment://" + f.Name}
 		}
+		if f := signatureProfile(ctx, g.warMedia, t, *photo); len(f.Data) > 0 && len(files) < 2 {
+			files = append(files, f)
+			e.Image = &Thumbnail{"attachment://" + f.Name}
+		}
 		return files
 	}
-	if f := g.warMedia.artwork(t.Code, "logo"); len(f.Data) > 0 {
-		files = append(files, f)
-		e.Thumbnail = &Thumbnail{"attachment://" + f.Name}
+
+	logo := g.warMedia.artwork(t.Code, "logo")
+	if len(logo.Data) == 0 {
+		logo = builtin(strings.ToLower(t.Code) + "-badge.png")
 	}
-	if f := g.warMedia.artwork(t.Code, "stadium"); len(f.Data) > 0 {
-		files = append(files, f)
-		e.Image = &Thumbnail{"attachment://" + f.Name}
+	if len(logo.Data) > 0 {
+		files = append(files, logo)
+		e.Thumbnail = &Thumbnail{"attachment://" + logo.Name}
 	}
+
+	// Bound additional photo loading for an interactive request.
+	mediaCtx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	defer cancel()
+
+	var graphic mediaFile
+
+	switch action {
+	case "stadium":
+		graphic = g.warMedia.artwork(t.Code, "stadium")
+		if len(graphic.Data) == 0 {
+			e.Description += "\nStadium artwork unavailable."
+		}
+
+	case "finance":
+		graphic = signatureFinance(t)
+	case "compare":
+		graphic = signatureGrid(g.warMedia, s, "teams")
+	case "player":
+		// Invalid player selections remain text-only.
+
+	case "planner", "xi_preview":
+		if own && !warFrozen5(s) {
+			ids := values
+			if action == "planner" {
+				ids = nil
+			}
+			graphic = signatureXI(mediaCtx, g.warMedia, t, ids)
+		}
+
+	default:
+		picks, _, page, pages, _ := premiumPage(t, action, values)
+		first := page * warPage5
+		last := min5(first+warPage5, len(picks))
+
+		graphic = signatureSquad(
+			mediaCtx, g.warMedia, t,
+			picks[first:last], page+1, pages,
+		)
+	}
+
+	if len(graphic.Data) > 0 {
+		files = append(files, graphic)
+		e.Image = &Thumbnail{"attachment://" + graphic.Name}
+	}
+
 	return files
 }
