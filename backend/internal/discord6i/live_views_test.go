@@ -125,8 +125,30 @@ func TestP4RecordsAndControls(t *testing.T) {
 			}
 		}
 	}
-	if count != 9 {
-		t.Fatal("expected nine live controls")
+	if count != 10 {
+		t.Fatal("expected ten live controls")
+	}
+
+	expected := []string{
+		"live", "queue", "skip", "myteam",
+		"battle", "categories", "records",
+		"spending", "presence", "category",
+	}
+
+	for _, action := range expected {
+		found := false
+
+		for _, row := range p.Body.Components {
+			for _, c := range row.Components {
+				if c.CustomID == controlID(p3gen, action) {
+					found = true
+				}
+			}
+		}
+
+		if !found {
+			t.Fatalf("missing required control: %s", action)
+		}
 	}
 	for _, a := range []string{"bid", "vote", "resume", "sell", "start", "pause"} {
 		if _, _, _, ok := parseControl(controlID(p3gen, a), nil); ok {
