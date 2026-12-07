@@ -149,7 +149,7 @@ func TestCloudFallbackAndRedaction(t *testing.T) {
 			if r.Header.Get("Authorization") != "Bearer groqkey" {
 				t.Error("wrong Groq auth")
 			}
-			io.WriteString(w, `{"choices":[{"message":{"content":"Use the live auction timer."}}]}`)
+			io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"content":"Use the live auction timer."}}]}`)
 		default:
 			t.Error("unexpected provider")
 		}
@@ -193,7 +193,7 @@ func TestGeminiAndProviderBudgetFallback(t *testing.T) {
 	hits := 0
 	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
-		io.WriteString(w, `{"candidates":[{"content":{"parts":[{"text":"hidden thought","thought":true},{"text":"The opening timer is 15 seconds."}]}}]}`)
+		io.WriteString(w, `{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"hidden thought","thought":true},{"text":"The opening timer is 15 seconds."}]}}]}`)
 	}))
 	defer cloud.Close()
 	s.providers = []provider{{"gemini", "test", "key", cloud.URL}}
@@ -263,7 +263,7 @@ func TestPrivateEnvironmentFile(t *testing.T) {
 func TestUnsafeProviderOutputFallsBack(t *testing.T) {
 	s := testService()
 	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"choices":[{"message":{"content":"The capital of France is Paris."}}]}`)
+		io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"content":"The capital of France is Paris."}}]}`)
 	}))
 	defer cloud.Close()
 	s.providers = []provider{{"groq", "test", "key", cloud.URL}}

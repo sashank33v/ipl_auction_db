@@ -1,0 +1,113 @@
+# Local isolated smoke environment. Not a public production deployment.
+x-app: &app
+  image: arena-f12-local/backend:dev
+  build:
+    context: ../..
+    dockerfile: deploy/docker/Dockerfile
+    target: backend
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 25s
+  logging:
+    driver: json-file
+    options: {max-size: "5m", max-file: "2"}
+services:
+  postgres:
+    image: postgres:${ARENA_PG_MAJOR:?run prepare first}
+    environment:
+      POSTGRES_DB: arena_docker
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${ARENA_PG_PASSWORD:?run prepare first}
+      ARENA_CORE_PASSWORD: ${ARENA_CORE_PASSWORD:?run prepare first}
+      ARENA_DISCORD_PASSWORD: ${ARENA_DISCORD_PASSWORD:?run prepare first}
+      ARENA_ANALYTICS_PASSWORD: ${ARENA_ANALYTICS_PASSWORD:?run prepare first}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - arena_pgdata:/var/lib/postgresql
+      - ${ARENA_LOCAL_DIR:?run prepare first}/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [CMD-SHELL, 'test -f "$$PGDATA/.arena-fixture-ready" && pg_isready -h 127.0.0.1 -U postgres -d arena_docker']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+  gateway:
+    image: arena-f12-local/gateway:dev
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      target: gateway
+    ports:
+      - "127.0.0.1:13000:8080"
+    volumes:
+      - ${ARENA_LOCAL_DIR:?run prepare first}/media/portraits:/usr/share/nginx/html/assets/portraits:ro
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+  core:
+    <<: *app
+    network_mode: service:gateway
+    depends_on:
+      postgres: {condition: service_healthy}
+      gateway: {condition: service_started}
+    env_file: ${ARENA_LOCAL_DIR:?run prepare first}/core.env
+    environment:
+      DATABASE_URL: postgresql://arena_core:${ARENA_CORE_PASSWORD:?run prepare first}@postgres:5432/arena_docker?sslmode=disable
+      SERVER_PORT: "8888"
+      APP_ENV: development
+      FRONTEND_URL: http://localhost:13000
+      PLAYER_ASSET_DIR: /app/backend/assets/players
+      # Analytics configuration loaded from core.env
+      ARENA_METRICS_PORT: "18888"
+    command: [/usr/local/bin/core]
+    volumes:
+      - ${ARENA_LOCAL_DIR:?run prepare first}/media/players:/app/backend/assets/players:ro
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8888/health']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  ai:
+    <<: *app
+    network_mode: service:gateway
+    depends_on:
+      core: {condition: service_healthy}
+    env_file: ${ARENA_LOCAL_DIR:?run prepare first}/ai.env
+    environment:
+      ARENA_AI_ORIGIN: http://localhost:13000
+      ARENA_AI_CORE_PORT: "8888"
+      ARENA_AI_PORT: "8896"
+    command: [/usr/local/bin/ai]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8896/ai/health']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  discord:
+    <<: *app
+    # Opt-in only: never run the existing live bot against this fresh DB/guild.
+    profiles: [discord-test]
+    network_mode: service:gateway
+    depends_on:
+      core: {condition: service_healthy}
+    env_file: ${ARENA_LOCAL_DIR:?run prepare first}/discord-test.env
+    environment:
+      DISCORD_DATABASE_URL: postgresql://arena_discord:${ARENA_DISCORD_PASSWORD:?run prepare first}@postgres:5432/arena_docker?sslmode=disable
+      DISCORD_LISTEN: 127.0.0.1:8895
+      DISCORD_CORE_URL: http://127.0.0.1:8888
+      DISCORD_PUBLIC_ORIGIN: http://localhost:13000
+      DISCORD_REDIRECT_URI: http://localhost:13000/discord/oauth/callback
+    command: [/usr/local/bin/discord]
+    volumes:
+      - ${ARENA_LOCAL_DIR:?run prepare first}/media/discord:/app/backend/assets/discord6i:ro
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8895/discord/health']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  arena_pgdata:
