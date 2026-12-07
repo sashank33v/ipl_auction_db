@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/contracts.test.js tests/companion.test.js tests/war-room.test.js tests/mini-auction.test.js tests/results.test.js tests/experience.test.js tests/catalogue.test.js tests/lobby.test.js tests/stage-photo.test.js tests/custom-bid.test.js tests/fast-deck.test.js tests/password-visibility.test.js",
-    "check": "node --check src/app.js && node --check src/live.js && node --check src/api.js && node --check src/companion.js && node --check src/featured-roster.js && node --check src/war-room.js && node --check src/mini-auction.js && node --check src/results.js && node --check src/experience.js && node --check src/catalogue.js && node --check src/lobby.js && node --check src/stage-photo.js && node --check src/custom-bid.js && node --check src/discord-room.js && node --check src/password-visibility.js"
+    "test": "node --test tests/contracts.test.js tests/companion.test.js tests/war-room.test.js tests/mini-auction.test.js tests/results.test.js tests/experience.test.js tests/catalogue.test.js tests/lobby.test.js tests/stage-photo.test.js tests/custom-bid.test.js tests/fast-deck.test.js tests/password-visibility.test.js tests/auth-enhancements.test.js",
+    "check": "node --check src/app.js && node --check src/live.js && node --check src/api.js && node --check src/companion.js && node --check src/featured-roster.js && node --check src/war-room.js && node --check src/mini-auction.js && node --check src/results.js && node --check src/experience.js && node --check src/catalogue.js && node --check src/lobby.js && node --check src/stage-photo.js && node --check src/custom-bid.js && node --check src/discord-room.js && node --check src/password-visibility.js && node --check src/auth-enhancements.js"
   }
 }

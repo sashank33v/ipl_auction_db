@@ -72,6 +72,7 @@ func main() {
 	authHandler.SetSecureCookies(
 		strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "production"),
 	)
+	authHandler.ConfigureAuthExtras(ctx, db, cfg.FrontendURL)
 	meHandler := handlers.NewMeHandler(userService)
 	roomHandler := handlers.NewRoomHandler(roomService)
 	participantHandler := handlers.NewRoomParticipantHandler(participantService)

@@ -139,3 +139,35 @@ body{background:#090f16;font-family:'Arial Narrow','Liberation Sans Narrow',Aria
 .arena-auth-password>.arena-auth-eye{position:absolute;inset-inline-end:4px;bottom:2px;display:grid;place-items:center;width:40px;height:36px;min-height:0;padding:0;margin:0;border:0;background:transparent;color:var(--muted);box-shadow:none;cursor:pointer}
 .arena-auth-password>.arena-auth-eye:hover{color:var(--gold);background:transparent}
 .arena-auth-password>.arena-auth-eye:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+
+/* F11.6C — sign-in only. Every selector is scoped to the dedicated login dialog. */
+.modal .arena-login-dialog{width:min(440px,100%);max-height:min(90dvh,calc(100dvh - 32px));padding:30px;display:flex;flex-direction:column;gap:20px;border:1px solid #596170;border-top:3px solid var(--red);border-radius:12px;background:radial-gradient(ellipse at 0 0,#27303d 0,transparent 56%),linear-gradient(150deg,#1a2431,#111823 76%);box-shadow:0 24px 70px #0009;color:var(--text);font-size:14px}
+.arena-login-dialog .arena-login-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.arena-login-dialog .arena-login-brand{font-size:27px;line-height:1;font-weight:950;font-style:italic;letter-spacing:-1.5px;color:var(--gold);border-left:4px solid var(--red);padding-left:10px}
+.arena-login-dialog .arena-login-brand small{display:block;font-size:8px;font-style:normal;letter-spacing:1.65px;color:var(--muted);margin-top:7px;font-weight:750}
+.arena-login-dialog .arena-login-close{width:38px;height:38px;display:grid;place-items:center;padding:0;border:1px solid #485564;border-radius:7px;font-size:25px;font-weight:400;line-height:1;color:var(--muted)}
+.arena-login-dialog .arena-login-heading h2{font-size:30px;line-height:1.15;letter-spacing:-.04em;font-weight:850}
+.arena-login-dialog .arena-login-heading p{margin-top:6px;font-size:13px;line-height:1.5;color:var(--muted)}
+.arena-login-dialog .arena-login-form{display:grid;gap:17px;margin:0}
+.arena-login-dialog .arena-login-field{display:block;color:#dce3eb;font-weight:650;font-size:12px;line-height:20px;min-width:0}
+.arena-login-dialog .arena-login-input{display:block;position:relative;margin-top:7px}
+.arena-login-dialog .arena-login-input>svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:#9aa8b9;pointer-events:none}
+.arena-login-dialog .arena-login-input>input{height:48px;min-width:0;margin:0;padding:0 13px 0 41px;border:1px solid #4b586b;border-radius:7px;background:#0c1420;color:var(--text);font-size:14px;line-height:normal}
+.arena-login-dialog .arena-login-input>input::placeholder{color:#8997aa;opacity:1}
+.arena-login-dialog .arena-login-input>input:focus{border-color:var(--gold);outline:2px solid #f1c87338;outline-offset:1px}
+.arena-login-dialog .arena-login-password-group{position:relative;min-width:0}
+.arena-login-dialog .arena-login-password-group .arena-login-input>input{padding-right:50px}
+.arena-login-dialog .arena-auth-password>.arena-auth-eye{height:44px;width:44px;bottom:2px;inset-inline-end:2px;border-radius:6px}
+.arena-login-dialog .arena-login-link{border:0;background:none;box-shadow:none;padding:0;color:var(--gold);font-size:12px;font-weight:700;line-height:20px;min-height:24px;cursor:pointer}
+.arena-login-dialog .arena-login-link:hover:not(:disabled){background:transparent;color:#ffe0a0;text-decoration:underline}
+.arena-login-dialog .arena-login-forgot{position:absolute;right:0;top:-2px}
+.arena-login-dialog .arena-login-submit{display:flex;align-items:center;justify-content:center;gap:10px;position:relative;min-height:48px;border-radius:7px;font-size:15px;padding:10px 40px;margin-top:2px}
+.arena-login-dialog .arena-login-submit svg{position:absolute;right:16px;width:19px;height:19px}
+.arena-login-dialog .arena-login-divider{display:flex;align-items:center;gap:12px;color:#9aa8ba;font-size:10px;font-weight:700;letter-spacing:.15em}
+.arena-login-dialog .arena-login-divider:before,.arena-login-dialog .arena-login-divider:after{content:'';flex:1;height:1px;background:#3b4655}
+.arena-login-dialog .arena-login-google{display:flex;justify-content:center;align-items:center;gap:10px;border:1px solid #526173;border-radius:7px;background:#141e2a;min-height:48px;font-size:14px;font-weight:650;padding:10px 14px}
+.arena-login-dialog .arena-login-google svg{width:20px;height:20px;flex:none}
+.arena-login-dialog .arena-login-footer{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px 8px;border-top:1px solid #394655;padding-top:17px;color:var(--muted);font-size:13px}
+.arena-login-dialog .arena-login-notice{padding:10px 12px;border:1px solid #75603d;border-radius:6px;background:#30291d;color:#ffe2aa;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:480px){.modal .arena-login-dialog{padding:22px;gap:17px}.arena-login-dialog .arena-login-heading h2{font-size:27px}}
+@media(max-width:340px){.modal .arena-login-dialog{padding:16px}.arena-login-dialog .arena-login-forgot{font-size:11px}}

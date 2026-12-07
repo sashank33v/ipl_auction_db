@@ -11,7 +11,7 @@ export function paintPassword(input,button,show){
 }
 export function passwordVisibility(root){
   const form=root.querySelector('#modalform');
-  if(!form||!['login','register'].includes(form.dataset.form))return;
+  if(!form||!['login','register','auth-reset','auth-change','auth-link'].includes(form.dataset.form))return;
   for(const input of form.querySelectorAll('input[type="password"]')){
     if(input.closest('.arena-auth-password'))continue;
     const doc=input.ownerDocument;
