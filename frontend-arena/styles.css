@@ -171,3 +171,18 @@ body{background:#090f16;font-family:'Arial Narrow','Liberation Sans Narrow',Aria
 .arena-login-dialog .arena-login-notice{padding:10px 12px;border:1px solid #75603d;border-radius:6px;background:#30291d;color:#ffe2aa;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 @media(max-width:480px){.modal .arena-login-dialog{padding:22px;gap:17px}.arena-login-dialog .arena-login-heading h2{font-size:27px}}
 @media(max-width:340px){.modal .arena-login-dialog{padding:16px}.arena-login-dialog .arena-login-forgot{font-size:11px}}
+
+/* F11.7A — compact authenticated identity; lobby cards only. */
+.room-header-identity{display:flex;align-items:center;gap:7px;min-width:0;flex:0 1 auto}
+.room-header-identity .header-status{flex-shrink:0}
+.room-user-chip{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:156px;padding:4px 7px;border:1px solid #75613e;border-radius:4px;background:#1e211f;color:#f0d49a;font:700 12px/1.3 Arial,sans-serif}
+.room-user-initial{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:3px;background:#c9a768;color:#141519;font-size:11px}
+.room-user-name,.booth-owner-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lobby-owner-heading{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+.lobby-owner-heading strong{overflow-wrap:anywhere;min-width:0}
+.owner-you-badge,.owner-host-badge{display:inline-flex;align-items:center;flex:none;border:1px solid #527080;border-radius:3px;padding:2px 4px;color:#bad9ed;background:#172a38;font:800 9px/1.1 Arial,sans-serif;letter-spacing:.3px}
+.owner-host-badge{color:#191711;background:#e8c57c;border-color:#f1d59c}
+.booth-owner{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;min-width:0;padding:4px 6px 7px;color:#e8d4a9;background:#111923;font:700 11px/1.3 Arial,sans-serif;box-sizing:border-box}
+.booth.chosen .booth-owner{color:#ffe2a3}
+@media(max-width:900px){.room-user-chip{max-width:105px;padding:4px;font-size:10px}.room-user-initial{display:none}.room-header-identity{gap:4px}.top .broadcast-context>div{min-width:0}.top .broadcast-context b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+@media(max-width:420px){.room-header-identity{flex-direction:column;gap:2px;align-items:stretch;max-width:100px;min-width:55px}.room-header-identity .header-status{text-align:center;padding:3px 4px}.room-header-identity .room-user-chip{justify-content:center;padding:2px 4px;max-width:100px}.top .account{flex-shrink:0}.top .broadcast-context{min-width:0}.booth-owner{font-size:10px;gap:3px}.owner-you-badge,.owner-host-badge{font-size:8px;padding:2px 3px}}
