@@ -34,6 +34,7 @@ var dummyPasswordHash = func() []byte {
 }()
 
 type AuthHandler struct {
+	extras         *authExtras
 	secureCookies  bool
 	userService    *services.UserService
 	sessionService *services.SessionService
@@ -203,7 +204,18 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt: expiresAt,
 	}
 
-	if err := h.sessionService.CreateSession(r.Context(), session); err != nil {
+	// The user-row lock coordinates legacy login with password changes/reset.
+	var sessionErr error
+	if h.extras != nil && h.extras.db != nil {
+		sessionErr = h.extras.passwordSession(r.Context(), user, rawToken)
+	} else {
+		sessionErr = h.sessionService.CreateSession(r.Context(), session)
+	}
+	if errors.Is(sessionErr, errInvalidCredential) {
+		http.Error(w, "Invalid email or password", http.StatusUnauthorized)
+		return
+	}
+	if sessionErr != nil {
 		http.Error(w, "Failed to create session", http.StatusInternalServerError)
 		return
 	}

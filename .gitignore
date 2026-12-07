@@ -26,3 +26,12 @@ logs/
 # IDE configurations
 .vscode/
 .idea/
+# ARENA local player media and backups
+/backend/assets/players/
+/backend/assets/players.symlink-backup-*
+/backend/assets/players_enhanced/
+/backend/assets/players_original_*/
+/frontend-arena/assets/portraits/
+/frontend-arena/assets/stage-portraits/
+/frontend-arena/node_modules/
+/frontend-arena/tests/test-output.txt

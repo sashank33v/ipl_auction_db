@@ -12,6 +12,7 @@ type RoomParticipant struct {
 	ID               string    `json:"id"`
 	RoomID           string    `json:"room_id"`
 	UserID           string    `json:"user_id"`
+	Username         string    `json:"username,omitempty"`
 	JoinedAt         time.Time `json:"joined_at"`
 	ConnectionStatus string    `json:"connection_status"`
 }
@@ -117,10 +118,11 @@ func (r *RoomParticipantRepository) GetByRoom(
 	roomID string,
 ) ([]RoomParticipant, error) {
 	query := `
-		SELECT id, room_id, user_id, joined_at, connection_status
-		FROM room_participants
-		WHERE room_id = $1
-		ORDER BY joined_at
+		SELECT rp.id, rp.room_id, rp.user_id, rp.joined_at, rp.connection_status, u.username
+		FROM room_participants AS rp
+		JOIN users AS u ON u.id = rp.user_id
+		WHERE rp.room_id = $1
+		ORDER BY rp.joined_at
 	`
 
 	rows, err := r.db.Query(ctx, query, roomID)
@@ -140,6 +142,7 @@ func (r *RoomParticipantRepository) GetByRoom(
 			&participant.UserID,
 			&participant.JoinedAt,
 			&participant.ConnectionStatus,
+			&participant.Username,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan participant: %w", err)

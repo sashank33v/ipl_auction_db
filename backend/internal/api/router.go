@@ -13,7 +13,7 @@ import (
 	"github.com/sashank33v/ipl_auction_db/backend/internal/services"
 )
 
-func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler *handlers.MeHandler, roomHandler *handlers.RoomHandler, participantHandler *handlers.RoomParticipantHandler, teamHandler *handlers.TeamHandler, playerHandler *handlers.PlayerHandler, roomPlayerHandler *handlers.RoomPlayerHandler, auctionHandler *handlers.AuctionHandler, bidHandler *handlers.BidHandler, squadHandler *handlers.SquadHandler, nominationHandler *handlers.UnsoldNominationHandler, eventHandler *handlers.AuctionEventHandler, sessionService *services.SessionService, userService *services.UserService, realtimeHandler *handlers.RealtimeHandler) http.Handler {
+func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler *handlers.MeHandler, roomHandler *handlers.RoomHandler, participantHandler *handlers.RoomParticipantHandler, teamHandler *handlers.TeamHandler, playerHandler *handlers.PlayerHandler, roomPlayerHandler *handlers.RoomPlayerHandler, auctionHandler *handlers.AuctionHandler, bidHandler *handlers.BidHandler, squadHandler *handlers.SquadHandler, nominationHandler *handlers.UnsoldNominationHandler, eventHandler *handlers.AuctionEventHandler, sessionService *services.SessionService, userService *services.UserService, realtimeHandler *handlers.RealtimeHandler, analytics ...*handlers.AdminAnalyticsHandler) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(chimiddleware.RequestID)
@@ -27,6 +27,9 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 	r.Use(appmiddleware.WriteOrigin(frontendURL))
 	r.Use(appmiddleware.Logger)
 	r.Use(appmiddleware.Recovery)
+
+	// Optional, loopback-only Discord presence bridge.
+	r.Get("/internal/discord6i/presence/{roomID}", realtimeHandler.Discord6IPresence)
 
 	// Player portraits are public static assets; no session is required.
 	photoHandler := playerPhotoHandler(playerPhotoDirectory())
@@ -45,6 +48,13 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 		r.With(appmiddleware.AuthRateLimit(10, time.Minute)).
 			Post("/login", authHandler.Login)
 		r.Post("/logout", authHandler.Logout)
+		r.Get("/options", authHandler.AuthOptions)
+		r.With(appmiddleware.AuthRateLimit(8, time.Minute)).Post("/google/start", authHandler.GoogleStart)
+		r.With(appmiddleware.AuthRateLimit(20, time.Minute)).Get("/google/callback", authHandler.GoogleCallback)
+		r.With(appmiddleware.AuthRateLimit(8, time.Minute)).Post("/google/finish", authHandler.GoogleFinish)
+		r.With(appmiddleware.AuthRateLimit(5, time.Minute)).Post("/password/forgot", authHandler.ForgotPassword)
+		r.With(appmiddleware.AuthRateLimit(5, time.Minute)).Post("/password/reset", authHandler.ResetPassword)
+		r.With(appmiddleware.AuthRateLimit(5, time.Minute)).Post("/password/change", authHandler.ChangePassword)
 	})
 
 	// A WebSocket connection must not inherit the REST 30-second timeout.
@@ -54,6 +64,20 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 		r.Use(appmiddleware.Auth(sessionService))
 
 		r.Get("/auth/me", meHandler.GetMe)
+
+		if len(analytics) > 0 && analytics[0] != nil {
+			a := analytics[0]
+			r.Post("/activity/heartbeat", a.Heartbeat)
+			r.Group(func(r chi.Router) {
+				r.Use(appmiddleware.AdminOnly(userService.IsAdmin))
+				r.Use(appmiddleware.AuthRateLimit(120, time.Minute))
+				r.Get("/admin/analytics", a.Page)
+				r.Get("/admin/analytics/overview", a.Overview)
+				r.Get("/admin/analytics/live", a.Live)
+				r.Get("/admin/analytics/app.js", a.Script)
+				r.Get("/admin/analytics/styles.css", a.Styles)
+			})
+		}
 
 		r.Route("/rooms", func(r chi.Router) {
 			r.Post("/", roomHandler.CreateRoom)
@@ -66,6 +90,7 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 			r.Get("/{id}/participants", participantHandler.GetRoomParticipants)
 
 			r.Get("/{roomID}/teams", teamHandler.GetTeamsByRoom)
+			r.Put("/{roomID}/franchise", teamHandler.ChangeOwnFranchise)
 			r.Get(
 				"/{roomID}/participants/{participantID}/team",
 				teamHandler.GetTeamByParticipant,
