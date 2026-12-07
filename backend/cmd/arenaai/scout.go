@@ -119,6 +119,15 @@ func followupRequirement(v string) string {
 			out += " " + term
 		}
 	}
+	if m := budgetRE.FindStringSubmatch(v); len(m) > 1 {
+		out += " under " + m[1] + " Cr"
+	}
+	if containsAny(v, "nominate", "nomination") {
+		out += " for nomination"
+	}
+	if strings.Contains(v, "uncapped") {
+		out += " uncapped"
+	}
 	return out
 }
 func userHistory(h []message) []message {
@@ -135,7 +144,7 @@ func wantsNames(q string) bool {
 	if isFranchiseList(q) || containsAny(q, "no names", "without names", "don't recommend players", "do not recommend players", "not recommend players", "role only", "roles only", "type of player", "kind of player", "what kind of player", "what type of player", "player roles", "which roles", "what roles") {
 		return false
 	}
-	return containsAny(q, "recommend", "suggest", "shortlist", "list", "find", "which player", "which batter", "which bowler", "which keeper", "who should", "who can", "who to", "best batter", "best bowler", "best player", "available", "remaining") && containsAny(q, "player", "batter", "batsman", "bowler", "keeper", "all round", "all-round", "finisher", "opener") && !containsAny(q, "how many", "count of", "number of", "remaining purse", "remaining budget", "remaining slots", "current player", "current bid", "my purchased", "my squad list")
+	return containsAny(q, "recommend", "suggest", "shortlist", "list", "find", "which player", "which batter", "which bowler", "which keeper", "who should", "who can", "who to", "nominate", "nomination", "best batter", "best bowler", "best player", "available", "remaining") && containsAny(q, "player", "batter", "batsman", "bowler", "keeper", "all round", "all-round", "finisher", "opener") && !containsAny(q, "how many", "count of", "number of", "remaining purse", "remaining budget", "remaining slots", "current player", "current bid", "my purchased", "my squad list")
 }
 func wantsPlan(q string) bool {
 	q = normalized(q)
@@ -181,6 +190,7 @@ func cr(n int) string {
 }
 
 type scoutPlayer struct {
+	LotID                    string
 	Name, Country, Role, Cap string
 	Overseas                 bool
 	Price                    int
@@ -197,7 +207,7 @@ func scout(p player, price string) scoutPlayer {
 	if len(pr.Tags) == 0 && r.Alias != "" {
 		pr = profiles[normalized(r.Alias)+"|"+normalized(p.Country)]
 	}
-	return scoutPlayer{safe(p.Name, 80), safe(p.Country, 35), canonicalRole(p.Role), r.Cap, p.Overseas != nil && *p.Overseas, moneyCents(price), pr}
+	return scoutPlayer{Name: safe(p.Name, 80), Country: safe(p.Country, 35), Role: canonicalRole(p.Role), Cap: r.Cap, Overseas: p.Overseas != nil && *p.Overseas, Price: moneyCents(price), Profile: pr}
 }
 func hasTag(p scoutPlayer, t string) bool {
 	for _, v := range p.Profile.Tags {
@@ -357,7 +367,7 @@ func plan(q string, f facts) string {
 		if minCost, ok := reserve(f.Pool, rem, overseas, -1); ok {
 			out += fmt.Sprintf("\n\n**Budget discipline**\nOptimistic base-price completion reserve: ₹%s Cr. Purse above that floor: ₹%s Cr. Reserve more for contested bids; this is not guaranteed or a bid instruction.", cr(minCost), cr(max(0, purse-minCost)))
 		} else {
-			out += "\n\nCannot establish a completion reserve from remaining main-round players. Protect your purse and check mini-auction eligibility."
+			out += "\n\nCannot establish a completion reserve from remaining eligible players in this phase. Protect your purse; future rounds are not guaranteed."
 		}
 	}
 	return out + "\nNo player names recommended. Ask for a shortlist if you want individual targets."
@@ -367,12 +377,20 @@ func shortlist(q string, f facts) string {
 		return err
 	}
 	if !f.PoolReady {
-		return "I can only recommend from a prepared, active/paused/recovering main-round pool. No verified current eligible shortlist for this phase; unsold mini-auction eligibility is separate."
+		return "There is no verified eligible shortlist for this auction phase. Open a prepared main round, a nomination phase or a locked/running mini-auction; I will not guess."
 	}
 	if f.Count >= 25 {
 		return "Your squad is full (25/25). I cannot recommend additional purchases."
 	}
 	q = normalized(q)
+	if f.PoolPhase == "NOMINATING" {
+		if !containsAny(q, "nominate", "nomination") {
+			return "Mini-auction nominations are open, but the bidding pool is not locked. Ask which players to nominate for this round; I cannot promise bidding eligibility yet."
+		}
+		if f.NominationSlots <= 0 {
+			return "Your six nominations for this mini-auction are already used. No additional nominations are available."
+		}
+	}
 	slots := max(0, 18-f.Count-1)
 	ov := max(0, 8-*f.Overseas)
 	purse := moneyCents(f.Purse)
@@ -409,7 +427,11 @@ func shortlist(q string, f facts) string {
 	}
 	cs := []candidate{}
 	unknown := 0
+	reserveExcluded := 0
 	for i, p := range f.Pool {
+		if f.PoolPhase == "NOMINATING" && f.AlreadyNominated[p.LotID] {
+			continue
+		}
 		if p.Price <= 0 || p.Price > budget || p.Overseas && ov == 0 || domestic && p.Overseas || foreign && !p.Overseas {
 			continue
 		}
@@ -429,6 +451,7 @@ func shortlist(q string, f facts) string {
 		}
 		floor, ok := reserve(f.Pool, slots, remainingOv, i)
 		if !ok || p.Price+floor > purse {
+			reserveExcluded++
 			continue
 		}
 		score := 0
@@ -454,14 +477,28 @@ func shortlist(q string, f facts) string {
 		}
 		return cs[i].p.Name < cs[j].p.Name
 	})
-	out := fmt.Sprintf("**Remaining-pool shortlist — %s**\nPurse ₹%s Cr • %d overseas slot(s) left • %d player(s) required to reach 18.\nOnly AVAILABLE, unsold-by-any-team, eligible players at the time of this read.\n", f.Own, f.Purse, ov, max(0, 18-f.Count))
+	out := fmt.Sprintf("**Remaining-pool shortlist — %s**\nPurse ₹%s Cr • %d overseas slot(s) left • %d player(s) required to reach 18.\nOnly unpurchased candidates eligible for this phase at the time of this read.\n", f.Own, f.Purse, ov, max(0, 18-f.Count))
+	switch f.PoolPhase {
+	case "NOMINATING":
+		out += fmt.Sprintf("Nomination suggestions only; %d of 6 nomination slots remain. Pool is not locked.\n", f.NominationSlots)
+	case "LOCKED":
+		out += "Locked mini-auction pool only; bidding has not started.\n"
+	case "RUNNING":
+		out += "Remaining unrevealed mini-auction queue only.\n"
+	default:
+		out += "Remaining main-round AVAILABLE pool only.\n"
+	}
 	if budget < purse {
 		out += fmt.Sprintf("Requested maximum: ₹%s Cr.\n", cr(budget))
 	}
 	if len(cs) == 0 {
 		out += "\nNo verified affordable matches meet all your requirements. I won't recommend a purchased player or invent a specialty. Try relaxing one requirement or wait for another eligible round."
 	} else {
-		for i, c := range cs[:min(5, len(cs))] {
+		limit := min(5, len(cs))
+		if f.PoolPhase == "NOMINATING" {
+			limit = min(limit, f.NominationSlots)
+		}
+		for i, c := range cs[:limit] {
 			p := c.p
 			nat := "Indian"
 			if p.Overseas {
@@ -477,6 +514,9 @@ func shortlist(q string, f facts) string {
 			}
 		}
 		out += fmt.Sprintf("\n\n%d verified match(es). Prioritized role fit, domestic flexibility, cap status and base price; not a current-form ranking.", len(cs))
+	}
+	if reserveExcluded > 0 {
+		out += fmt.Sprintf("\n%d matching candidate(s) excluded because the verified phase pool could not establish an affordable minimum-squad completion reserve. Future rounds or contested prices are not guaranteed.", reserveExcluded)
 	}
 	if unknown > 0 {
 		out += fmt.Sprintf("\n%d otherwise eligible options lacked evidence for your requested style and were excluded.", unknown)

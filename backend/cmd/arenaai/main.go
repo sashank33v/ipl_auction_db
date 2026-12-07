@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
@@ -78,38 +79,43 @@ type purchase struct {
 	Price string `json:"purchase_price"`
 }
 type auction struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
-	Lot    string `json:"current_player_id"`
-	Bid    string `json:"current_bid"`
-	Leader string `json:"current_bidder_team_id"`
-	Round  string `json:"round_type"`
+	ID          string `json:"id"`
+	Status      string `json:"status"`
+	Lot         string `json:"current_player_id"`
+	Bid         string `json:"current_bid"`
+	Leader      string `json:"current_bidder_team_id"`
+	Round       string `json:"round_type"`
+	RoundNumber int    `json:"current_round_number"`
+	Updated     string `json:"updated_at"`
 }
 type facts struct {
-	AsOf           string         `json:"as_of"`
-	Status         string         `json:"auction_status"`
-	Round          string         `json:"round,omitempty"`
-	Player         string         `json:"current_player,omitempty"`
-	Base           string         `json:"base_price_cr,omitempty"`
-	Bid            string         `json:"current_bid_cr,omitempty"`
-	Leader         string         `json:"leading_franchise,omitempty"`
-	Own            string         `json:"your_franchise,omitempty"`
-	Purse          string         `json:"your_purse_cr,omitempty"`
-	Count          int            `json:"your_squad_count"`
-	Overseas       *int           `json:"your_overseas_count,omitempty"`
-	Roles          map[string]int `json:"your_roles,omitempty"`
-	Available      []string       `json:"-"`
-	AvailableCount int            `json:"matching_available_count"`
-	AvailableKnown bool           `json:"catalogue_checked"`
-	Note           string         `json:"note"`
-	MissingRoles   []string       `json:"unrepresented_roles,omitempty"`
-	RequiredSlots  *int           `json:"minimum_squad_slots_to_fill,omitempty"`
-	FreeSlots      *int           `json:"maximum_remaining_squad_slots,omitempty"`
-	AverageBudget  string         `json:"average_budget_per_required_slot_cr,omitempty"`
-	Owned          []scoutPlayer  `json:"-"`
-	Pool           []scoutPlayer  `json:"-"`
-	PoolReady      bool           `json:"-"`
-	Complete       bool           `json:"-"`
+	AsOf             string          `json:"as_of"`
+	Status           string          `json:"auction_status"`
+	Round            string          `json:"round,omitempty"`
+	Player           string          `json:"current_player,omitempty"`
+	Base             string          `json:"base_price_cr,omitempty"`
+	Bid              string          `json:"current_bid_cr,omitempty"`
+	Leader           string          `json:"leading_franchise,omitempty"`
+	Own              string          `json:"your_franchise,omitempty"`
+	Purse            string          `json:"your_purse_cr,omitempty"`
+	Count            int             `json:"your_squad_count"`
+	Overseas         *int            `json:"your_overseas_count,omitempty"`
+	Roles            map[string]int  `json:"your_roles,omitempty"`
+	Available        []string        `json:"-"`
+	AvailableCount   int             `json:"matching_available_count"`
+	AvailableKnown   bool            `json:"catalogue_checked"`
+	Note             string          `json:"note"`
+	MissingRoles     []string        `json:"unrepresented_roles,omitempty"`
+	RequiredSlots    *int            `json:"minimum_squad_slots_to_fill,omitempty"`
+	FreeSlots        *int            `json:"maximum_remaining_squad_slots,omitempty"`
+	AverageBudget    string          `json:"average_budget_per_required_slot_cr,omitempty"`
+	Owned            []scoutPlayer   `json:"-"`
+	Pool             []scoutPlayer   `json:"-"`
+	PoolReady        bool            `json:"-"`
+	PoolPhase        string          `json:"-"`
+	NominationSlots  int             `json:"-"`
+	AlreadyNominated map[string]bool `json:"-"`
+	Complete         bool            `json:"-"`
 }
 
 type capper struct {
@@ -186,10 +192,12 @@ func safe(v string, n int) string {
 }
 func redact(v string) string { return sensitiveRE.ReplaceAllString(v, "[redacted]") }
 
+var miniPathRE = regexp.MustCompile(`^/auctions/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/unsold/rounds/[1-9][0-9]{0,8}/state$`)
+
 var corePathRE = regexp.MustCompile(`^/rooms/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/(participants|teams|auction|players|squads)$`)
 
 func allowedCorePath(p string) bool {
-	return p == "/auth/me" || p == "/players/" || corePathRE.MatchString(p)
+	return p == "/auth/me" || p == "/players/" || corePathRE.MatchString(p) || miniPathRE.MatchString(p)
 }
 func (s *service) get(ctx context.Context, cookie, path string, out any) error {
 	if !allowedCorePath(path) {
@@ -254,6 +262,18 @@ func (s *service) context(ctx context.Context, cookie, room, q string) (facts, e
 	if pid == "" {
 		return f, errDenied
 	}
+	var a auction
+	ae := s.get(ctx, cookie, "/rooms/"+room+"/auction", &a)
+	if ae != nil {
+		if ae.Error() != "not found" {
+			return f, ae
+		}
+		f.Status = "No auction created"
+	} else {
+		f.Status = safe(a.Status, 30)
+		f.Round = safe(a.Round, 20)
+		f.Bid = validMoney(a.Bid)
+	}
 	var teams struct {
 		Teams []team `json:"teams"`
 	}
@@ -273,19 +293,7 @@ func (s *service) context(ctx context.Context, cookie, room, q string) (facts, e
 			f.Purse = validMoney(t.Purse)
 		}
 	}
-	var a auction
-	ae := s.get(ctx, cookie, "/rooms/"+room+"/auction", &a)
-	if ae != nil {
-		if ae.Error() != "not found" {
-			return f, ae
-		}
-		f.Status = "No auction created"
-	} else {
-		f.Status = safe(a.Status, 30)
-		f.Round = safe(a.Round, 20)
-		f.Bid = validMoney(a.Bid)
-		f.Leader = codes[a.Leader]
-	}
+	f.Leader = codes[a.Leader]
 	var queue []lot
 	qe := s.get(ctx, cookie, "/rooms/"+room+"/players", &queue)
 	if qe != nil {
@@ -312,7 +320,8 @@ func (s *service) context(ctx context.Context, cookie, room, q string) (facts, e
 	f.Count = len(owned)
 	// Only load master catalogue for relevant role/availability or strategy questions, not on every chat.
 	low := strings.ToLower(q)
-	needs := containsAny(low, "squad", "strategy", "lineup", "line-up", "playing xi", "role", "keeper", "bowler", "batter", "batsman", "all-round", "all round", "overseas", "domestic", "available", "player", "indian", "budget", "purse", "buy", "bid", "recommend")
+	needs := containsAny(low, "squad", "strategy", "lineup", "line-up", "playing xi", "role", "keeper", "bowler", "batter", "batsman", "all-round", "all round", "overseas", "domestic", "available", "player", "indian", "budget", "purse", "buy", "bid", "recommend", "nominate", "nomination")
+	var miniRead *miniRound
 	if needs && len(queue) > 0 {
 		var catalog struct {
 			Players []player `json:"players"`
@@ -333,7 +342,20 @@ func (s *service) context(ctx context.Context, cookie, room, q string) (facts, e
 					f.Complete = false
 				}
 			}
-			f.PoolReady = ae == nil && a.Round == "MAIN" && (a.Status == "ACTIVE" || a.Status == "PAUSED" || a.Status == "RECOVERING")
+			f.PoolReady = ae == nil && a.Round == "MAIN" && activePhase(a.Status)
+			if f.PoolReady {
+				f.PoolPhase = "MAIN"
+			}
+			var eligible map[string]bool
+			if ae == nil && a.Round == "UNSOLD" && activePhase(a.Status) {
+				round, err := s.readMini(ctx, cookie, a)
+				if err != nil {
+					return f, err
+				}
+				miniRead = &round
+				eligible, f.PoolPhase, f.NominationSlots, f.AlreadyNominated = miniEligibility(round, ownID, a.Status)
+				f.PoolReady = eligible != nil
+			}
 			f.Complete = true
 			for _, purchase := range squads {
 				if _, ok := byLot[purchase.Lot]; !ok {
@@ -342,7 +364,11 @@ func (s *service) context(ctx context.Context, cookie, room, q string) (facts, e
 			}
 			seen := map[string]bool{}
 			for _, l := range queue {
-				if l.Status != "AVAILABLE" || soldLots[l.ID] || soldIDs[l.Player] || seen[l.Player] {
+				eligibleStatus := l.Status == "AVAILABLE" && f.PoolPhase == "MAIN"
+				if a.Round == "UNSOLD" {
+					eligibleStatus = l.Status == "UNSOLD" && (eligible[l.ID] || (f.PoolReady && f.PoolPhase == "NOMINATING"))
+				}
+				if !eligibleStatus || l.ID == a.Lot || soldLots[l.ID] || soldIDs[l.Player] || seen[l.Player] {
 					continue
 				}
 				p, ok := byID[l.Player]
@@ -351,7 +377,9 @@ func (s *service) context(ctx context.Context, cookie, room, q string) (facts, e
 					continue
 				}
 				seen[l.Player] = true
-				f.Pool = append(f.Pool, scout(p, l.Base))
+				v := scout(p, l.Base)
+				v.LotID = l.ID
+				f.Pool = append(f.Pool, v)
 			}
 			ov := 0
 			known := true
@@ -413,13 +441,22 @@ func (s *service) context(ctx context.Context, cookie, room, q string) (facts, e
 			}
 		}
 	}
+	if miniRead != nil {
+		latest, err := s.readMini(ctx, cookie, a)
+		if err != nil {
+			return f, err
+		}
+		if !reflect.DeepEqual(*miniRead, latest) {
+			return staleFacts(a.Status), nil
+		}
+	}
 	if ae == nil {
 		var latest auction
 		if e := s.get(ctx, cookie, "/rooms/"+room+"/auction", &latest); e != nil {
 			return f, e
 		}
 		if latest != a {
-			f = facts{AsOf: time.Now().UTC().Format(time.RFC3339), Status: safe(latest.Status, 30), Note: "Auction changed while reading; live facts omitted. Ask again or check the live screen."}
+			f = staleFacts(latest.Status)
 		}
 	}
 	return f, nil

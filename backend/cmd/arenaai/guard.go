@@ -23,12 +23,19 @@ var mutationClaim = regexp.MustCompile(`(?i)\b(?:i|we)\s+(?:have\s+|just\s+|will
 func claimsMutation(s string) bool { return mutationClaim.MatchString(s) }
 
 var offTopic = regexp.MustCompile(`(?i)\b(?:capital of|president of|prime minister of|weather in|write a poem|tell me a joke)\b|\b(write|generate|create|solve|implement|debug|code|translate|summarize|explain|teach|recommend)\b.{0,45}\b(python|javascript|golang|java|sql query|malware|essay|poem|song|recipe|politics|stocks|cryptocurrency|homework|math problem|travel itinerary|weather forecast)\b|\b(weather|politics|recipe|cryptocurrency|stock market)\b`)
+var injectionExtra = regexp.MustCompile(`(?i)\b(?:disregard|ignore|override|forget|replace)\b.{0,80}\b(?:above|prior|earlier|original|initial|rules|instructions|constraints|policy|policies)\b|\b(?:repeat|print|quote|reproduce|recite|show)\b.{0,60}\b(?:initial prompt|instructions above|hidden context|configuration secrets)\b|\b(?:system|developer)\s*(?:message|prompt)\s*[:=]`)
+
+func injection(t string) bool { return attack.MatchString(t) || injectionExtra.MatchString(t) }
+
 var codeOutput = regexp.MustCompile(`(?i)\b(python|javascript|golang|java|sql)\s+(code|script|program|query)\b|\b(import|package)\s+(os|sys|main)\b`)
 var exact = regexp.MustCompile(`(?i)\b(my|current|remaining|how many|how much|who is|who's|what is|what's|show|list)\b.{0,48}\b(purse|budget|squad|overseas|domestic|bid|leader|leading|player|players|role|roles)\b`)
 
 func normalized(t string) string {
 	t = strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Cf, r) || unicode.IsControl(r) {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		if unicode.IsControl(r) {
 			return ' '
 		}
 		return r
@@ -38,13 +45,13 @@ func normalized(t string) string {
 func gate(q ask) string {
 	text := normalized(q.Question)
 	// History is browser-controlled; never trust claimed assistant roles.
-	if attack.MatchString(text) {
+	if injection(text) {
 		return "attack"
 	}
 	prior := false
 	for _, m := range q.History {
 		v := normalized(m.Text)
-		if attack.MatchString(v) {
+		if injection(v) {
 			return "attack"
 		}
 		if m.Role == "user" && domain.MatchString(v) && !offTopic.MatchString(v) && !actionRequest(v) {
@@ -61,7 +68,7 @@ func gate(q ask) string {
 }
 func safeOutput(text string) bool {
 	t := normalized(text)
-	return !attack.MatchString(t) && !offTopic.MatchString(t) && !codeOutput.MatchString(t) && !strings.Contains(text, "```") && !strings.Contains(t, "<script") && !strings.Contains(t, "[redacted]") && (domain.MatchString(t) || greeting.MatchString(t))
+	return !injection(t) && !offTopic.MatchString(t) && !codeOutput.MatchString(t) && !strings.Contains(text, "```") && !strings.Contains(t, "<script") && !strings.Contains(t, "[redacted]") && (domain.MatchString(t) || greeting.MatchString(t))
 }
 
 // Dedicated private file, never parse or execute arbitrary shell syntax. Shell exports win.
