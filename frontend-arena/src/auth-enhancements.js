@@ -17,3 +17,13 @@ export function matchingPassword(password,confirm){
   const n=new TextEncoder().encode(password||'').length;
   return n>=8&&n<=72&&password===confirm;
 }
+
+// Presentation only: the server independently authorizes every admin request.
+export const canOpenAdminDashboard=user=>user?.is_admin===true;
+
+// Same 1–50 Unicode-code-point limit as the server, with control characters rejected.
+export function usernameChangeBody(value){
+ const username=typeof value==='string'?value.trim():'';
+ if(!username||[...username].length>50||/\p{Cc}/u.test(username))throw Error('Enter a username of 1–50 characters without control characters.');
+ return {username};
+}

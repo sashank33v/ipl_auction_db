@@ -55,6 +55,7 @@ func NewRouter(frontendURL string, authHandler *handlers.AuthHandler, meHandler 
 		r.With(appmiddleware.AuthRateLimit(5, time.Minute)).Post("/password/forgot", authHandler.ForgotPassword)
 		r.With(appmiddleware.AuthRateLimit(5, time.Minute)).Post("/password/reset", authHandler.ResetPassword)
 		r.With(appmiddleware.AuthRateLimit(5, time.Minute)).Post("/password/change", authHandler.ChangePassword)
+		r.With(appmiddleware.AuthRateLimit(5, time.Minute)).Post("/username/change", authHandler.ChangeUsername)
 	})
 
 	// A WebSocket connection must not inherit the REST 30-second timeout.

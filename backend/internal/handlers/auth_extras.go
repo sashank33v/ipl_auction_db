@@ -83,7 +83,7 @@ func authError(w http.ResponseWriter, status int, msg string) {
 func (h *AuthHandler) AuthOptions(w http.ResponseWriter, r *http.Request) {
 	a := h.extras
 	ready := a != nil && a.ready
-	authJSON(w, 200, map[string]bool{"google": ready && a.verifier != nil, "reset": ready && a.mail != nil, "change": ready})
+	authJSON(w, 200, map[string]bool{"google": ready && a.verifier != nil, "reset": ready && a.mail != nil, "change": ready, "username": ready})
 }
 func (h *AuthHandler) extraPost(w http.ResponseWriter, r *http.Request) (*authExtras, bool) {
 	authNoStore(w)

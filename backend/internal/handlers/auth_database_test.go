@@ -147,6 +147,44 @@ func TestF116Database(t *testing.T) {
 		t.Fatal("new password session failed")
 	}
 	cookie := &http.Cookie{Name: sessionCookieName, Value: newRaw}
+	// Username changes use the session identity, preserve account identity and credentials,
+	// and must not allow extra fields or duplicate names. Restore the test name for later tests.
+	exec(`INSERT INTO users(username,email,password_hash) VALUES('taken','taken@example.test',$1)`, newHash)
+	for _, tc := range []struct {
+		body map[string]string
+		code int
+	}{
+		{map[string]string{"username": "taken"}, 409},
+		{map[string]string{"username": " "}, 400},
+		{map[string]string{"username": strings.Repeat("x", 51)}, 400},
+		{map[string]string{"username": "bad\nname"}, 400},
+		{map[string]string{"username": "new-name", "is_admin": "true"}, 400},
+		{map[string]string{"username": "new-name", "user_id": id}, 400},
+		{map[string]string{"username": "new-name"}, 200},
+	} {
+		if w := call(h.ChangeUsername, "/auth/username/change", tc.body, cookie); w.Code != tc.code {
+			t.Fatalf("username change status %d, expected %d", w.Code, tc.code)
+		}
+	}
+	var renamed, keptEmail, keptHash string
+	var keptAdmin bool
+	if e = pool.QueryRow(ctx, `SELECT username,email,password_hash,is_admin FROM users WHERE id=$1`, id).Scan(&renamed, &keptEmail, &keptHash, &keptAdmin); e != nil || renamed != "new-name" || keptEmail != "old@example.test" || keptHash != newHash || keptAdmin {
+		t.Fatal("username change altered account identity or credentials")
+	}
+	if _, e = h.sessionService.GetSessionByTokenHash(ctx, authDigest(newRaw)); e != nil {
+		t.Fatal("username change invalidated session")
+	}
+	exec(`UPDATE users SET is_admin=true WHERE id=$1`, id)
+	if w := call(h.ChangeUsername, "/auth/username/change", map[string]string{"username": "old"}, cookie); w.Code != 200 {
+		t.Fatalf("admin username change failed %d", w.Code)
+	}
+	if e = pool.QueryRow(ctx, `SELECT is_admin FROM users WHERE id=$1`, id).Scan(&keptAdmin); e != nil || !keptAdmin {
+		t.Fatal("admin permission changed")
+	}
+	exec(`UPDATE users SET is_admin=false WHERE id=$1`, id)
+	if w := call(h.ChangeUsername, "/auth/username/change", map[string]string{"username": "denied"}, &http.Cookie{Name: sessionCookieName, Value: raw}); w.Code != 401 {
+		t.Fatal("revoked session could rename")
+	}
 	if w := call(h.ChangePassword, "/auth/password/change", map[string]string{"current_password": "wrong", "password": "newer-password"}, cookie); w.Code != 403 {
 		t.Fatal("wrong current password accepted")
 	}
