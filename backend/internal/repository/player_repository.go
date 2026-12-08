@@ -58,7 +58,7 @@ func (r *PlayerRepository) GetByID(ctx context.Context, id string) (*Player, err
 }
 
 func (r *PlayerRepository) GetAll(ctx context.Context) ([]Player, error) {
-	query := `SELECT id, full_name, country, role, is_overseas, base_price, COALESCE(profile_image_url, '') AS profile_image_url, is_active FROM players ORDER BY full_name`
+	query := `SELECT id, full_name, country, role, is_overseas, base_price, COALESCE(profile_image_url, '') AS profile_image_url, is_active FROM players ORDER BY full_name COLLATE "en-US-x-icu", id`
 
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {

@@ -167,7 +167,7 @@ func (r *RoomPlayerRepository) GetByRoom(
 FROM room_players rp
 JOIN players p ON p.id = rp.player_id
 WHERE rp.room_id = $1
-ORDER BY rp.auction_sequence ASC NULLS LAST, p.full_name ASC, rp.id
+ORDER BY rp.auction_sequence ASC NULLS LAST, p.full_name COLLATE "en-US-x-icu" ASC, rp.id
 	`
 
 	return r.getPlayers(ctx, query, roomID)
@@ -191,7 +191,7 @@ func (r *RoomPlayerRepository) GetByRoomAndStatus(
 FROM room_players rp
 JOIN players p ON p.id = rp.player_id
 WHERE rp.room_id = $1 AND rp.status = $2
-		ORDER BY rp.auction_sequence ASC NULLS LAST, p.full_name ASC, rp.id
+		ORDER BY rp.auction_sequence ASC NULLS LAST, p.full_name COLLATE "en-US-x-icu" ASC, rp.id
 	`
 
 	return r.getPlayers(ctx, query, roomID, status)

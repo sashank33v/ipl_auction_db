@@ -58,7 +58,7 @@ func (r *RoomPlayerRepository) EnsureAuctionQueue(ctx context.Context, roomID st
 		return 0, fmt.Errorf("%w: prepared queue is stale; regenerate before starting", ErrQueueConflict)
 	}
 	tag, err := r.db.Exec(ctx, `WITH ordered AS (
- SELECT id,base_price,row_number() OVER (ORDER BY array_position($2::text[],auction_category::text), CASE WHEN auction_category = ANY($3::text[]) THEN random() ELSE 0 END, lower(full_name),id)::integer AS seq
+ SELECT id,base_price,row_number() OVER (ORDER BY array_position($2::text[],auction_category::text), CASE WHEN auction_category = ANY($3::text[]) THEN random() ELSE 0 END, lower(full_name COLLATE "en-US-x-icu"),id)::integer AS seq
  FROM players WHERE is_active AND is_auction_eligible
  ) INSERT INTO room_players(room_id,player_id,base_price,status,auction_sequence)
  SELECT $1,id,base_price,'AVAILABLE',seq FROM ordered WHERE true
