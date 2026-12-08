@@ -12,7 +12,7 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/core ./backend/cmd/server && \
     CGO_ENABLED=0 go build -trimpath -o /out/authmigrate ./backend/cmd/authmigrate
 
 FROM alpine:3.23 AS backend
-RUN apk add --no-cache ca-certificates tzdata && \
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata && \
     addgroup -S -g 10001 arena && adduser -S -D -H -u 10001 -G arena arena && \
     mkdir -p /app /app/backend/assets/discord6i /app/backend/assets/players && \
     touch /app/.env && chown -R arena:arena /app
@@ -23,6 +23,7 @@ ENV HOME=/app
 CMD ["/usr/local/bin/core"]
 
 FROM nginx:stable-alpine AS gateway
+RUN apk upgrade --no-cache
 RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/default.conf
 COPY frontend-arena/index.html frontend-arena/*.css /usr/share/nginx/html/
 COPY frontend-arena/src/ /usr/share/nginx/html/src/
