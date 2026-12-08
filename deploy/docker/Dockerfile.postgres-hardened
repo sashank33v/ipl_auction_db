@@ -1,0 +1,9 @@
+# PostgreSQL 17 local hardened candidate. Never attach an existing Debian PGDATA.
+FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS builder
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=/out
+# Exact upstream revision resolved from the verified gosu 1.20 build.
+RUN go install github.com/tianon/gosu@v0.0.0-20261025094355-29b939aa5bd4 && go version -m /out/gosu
+FROM postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
+RUN apk upgrade --no-cache
+COPY --from=builder /out/gosu /usr/local/bin/gosu
+RUN chmod 0755 /usr/local/bin/gosu && gosu --version && gosu postgres true && test "$(gosu postgres id -u)" = "$(id -u postgres)"

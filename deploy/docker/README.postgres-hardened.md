@@ -1,0 +1,5 @@
+# Hardened PostgreSQL 17 candidate (local validation)
+
+`Dockerfile.postgres-hardened` retains PostgreSQL major 17, upgrades Alpine packages and rebuilds upstream gosu 1.20 from the exact Go module revision with the patched Go 1.26.11 compiler. The base image digests and module revision are pinned; APK repository contents can change. Build and scan the exact resulting image before accepting it. Update pins after a new security review; do not ignore unresolved scanner findings.
+
+This is a separate candidate, not a change to the existing local Compose database image. The existing database and rollback database reside in a Debian/glibc cluster. Never attach that PGDATA to an Alpine/musl container. Use only a new volume with fresh initialization and a verified logical restore, including role grants, collation behavior, extensions and application regression. The original local Compose configuration remains unchanged intentionally. The hardened QA helper creates an independent project and private config to validate the candidate. No public deployment, DNS or hosting configuration is included.
