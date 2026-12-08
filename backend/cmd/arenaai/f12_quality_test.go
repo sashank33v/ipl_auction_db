@@ -73,7 +73,7 @@ func TestF12TruncatedProviderFallback(t *testing.T) {
 			}))
 			defer cloud.Close()
 			s.providers = []provider{{"gemini", "test", "key", cloud.URL + "/gemini"}, {"groq", "test", "key", cloud.URL + "/groq"}}
-			code, out, _ := request(s, ask{Question: "auction timer", Cloud: true}, "", s.origin)
+			code, out, _ := request(s, ask{Question: "Explain auction bidding etiquette", Cloud: true}, "", s.origin)
 			want := "local"
 			if secondOK {
 				want = "groq"

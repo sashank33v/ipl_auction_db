@@ -164,7 +164,7 @@ func TestConcurrentSlowCloudSlotsAndCancellation(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			code, reply, _ := request(s, ask{Question: "auction timer", Cloud: true}, "", s.origin)
+			code, reply, _ := request(s, ask{Question: "Explain auction bidding etiquette", Cloud: true}, "", s.origin)
 			if code != 200 || reply.Source != "local" {
 				t.Errorf("%d %+v", code, reply)
 			}
@@ -177,7 +177,7 @@ func TestConcurrentSlowCloudSlotsAndCancellation(t *testing.T) {
 			t.Fatal("provider not reached")
 		}
 	}
-	code, _, _ := request(s, ask{Question: "auction timer", Cloud: true}, "", s.origin)
+	code, _, _ := request(s, ask{Question: "Explain auction bidding etiquette", Cloud: true}, "", s.origin)
 	if code != 503 {
 		t.Errorf("expected busy: %d", code)
 	}

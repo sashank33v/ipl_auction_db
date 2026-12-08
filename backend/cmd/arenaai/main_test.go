@@ -156,7 +156,7 @@ func TestCloudFallbackAndRedaction(t *testing.T) {
 	}))
 	defer cloud.Close()
 	s.providers = []provider{{"gemini", "test", "gemkey", cloud.URL + "/gemini"}, {"groq", "test", "groqkey", cloud.URL + "/groq"}}
-	code, out, _ := request(s, ask{Question: "auction timer abc@example.com", Cloud: true}, "", s.origin)
+	code, out, _ := request(s, ask{Question: "Explain auction bidding etiquette abc@example.com", Cloud: true}, "", s.origin)
 	if code != 200 || out.Source != "groq" || gem != 1 || groq != 1 {
 		t.Fatalf("%d %+v %d %d", code, out, gem, groq)
 	}
@@ -198,11 +198,11 @@ func TestGeminiAndProviderBudgetFallback(t *testing.T) {
 	defer cloud.Close()
 	s.providers = []provider{{"gemini", "test", "key", cloud.URL}}
 	s.calls.maxDay = 1
-	code, out, _ := request(s, ask{Question: "timer", Cloud: true}, "", s.origin)
+	code, out, _ := request(s, ask{Question: "Explain auction bidding etiquette", Cloud: true}, "", s.origin)
 	if code != 200 || out.Source != "gemini" || strings.Contains(out.Answer, "hidden thought") {
 		t.Fatalf("%d %+v", code, out)
 	}
-	code, out, _ = request(s, ask{Question: "timer", Cloud: true}, "", s.origin)
+	code, out, _ = request(s, ask{Question: "Explain auction bidding etiquette", Cloud: true}, "", s.origin)
 	if code != 200 || out.Source != "local" || hits != 1 {
 		t.Fatalf("%d %+v %d", code, out, hits)
 	}
